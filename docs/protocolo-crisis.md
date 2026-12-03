@@ -93,6 +93,23 @@ Una sola capa puede fallar. Por eso hay cuatro, y cada una cubre los fallos de l
 
 Además, el dato `riesgo_detectado` (`data_collection`) hace que el webhook cree un `risk_event` con `source = post_call` aunque el agente no llamara a la tool. Y el backend crea uno con `source = phq9_item9` si la pregunta 9 del PHQ-9 no es 0.
 
+## Aviso al administrador (SSA-16)
+
+Cada `risk_event`, sea cual sea su fuente, envía un email a `ADMIN_ALERT_EMAIL` (`backend/app/services/risk_alerts.py`).
+
+- **Contenido:** solo el id del evento, la fecha y la fuente. No lleva el motivo, el usuario, la sesión ni lo que dijo la persona: un email no es un sitio seguro para datos de salud.
+- **Cuándo:** justo después de responder al agente o a ElevenLabs. Si el envío falla, la respuesta no cambia y el protocolo sigue igual. El fallo queda en el log con el id del evento.
+- **Uno por evento:** un webhook repetido no crea eventos nuevos, así que no envía otro aviso.
+- **Sin `ADMIN_ALERT_EMAIL`:** en local el evento se guarda y el log dice que no hubo aviso. En producción la API no arranca sin esa variable.
+
+Qué hace el administrador:
+
+1. Lee el aviso. La fuente `gate` es la más importante: el agente no marcó el riesgo durante la llamada.
+2. En la VPS, lista los eventos sin revisar: `.venv/bin/python -m app.tasks.risk_events pendientes`.
+3. Revisa la conversación en ElevenLabs → Agents → Tera-pi → **Conversations** (se guarda 30 días).
+4. Si el agente falló, lo apunta para corregir el prompt o la batería de riesgo (SSA-13).
+5. Marca el evento como revisado: `.venv/bin/python -m app.tasks.risk_events revisar <id>`. Esto pone la fecha en `reviewed_at`.
+
 ## Sesiones siguientes
 
 Al empezar cada sesión, el backend calcula la variable dinámica `{{riesgo_previo}}` (`backend/app/services/memory.py`, `previous_risk`). Se decide en código y no a partir del resumen, porque el resumen lo escribe un LLM y puede no mencionar el riesgo.

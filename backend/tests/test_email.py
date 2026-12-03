@@ -118,6 +118,7 @@ def test_production_accepts_scaleway(monkeypatch):
         ({"SCALEWAY_SECRET_KEY": ""}, "SCALEWAY_SECRET_KEY"),
         ({"SCALEWAY_PROJECT_ID": ""}, "SCALEWAY_PROJECT_ID"),
         ({"FRONTEND_BASE_URL": "http://tera-pi.pygmalion.cloud"}, "FRONTEND_BASE_URL"),
+        ({"ADMIN_ALERT_EMAIL": ""}, "ADMIN_ALERT_EMAIL"),
     ],
 )
 def test_production_rejects_incomplete_email_config(monkeypatch, overrides, message):

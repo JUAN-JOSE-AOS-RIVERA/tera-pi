@@ -17,7 +17,7 @@ import json
 import logging
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -36,7 +36,8 @@ from app.db.models import (
     WebhookEvent,
     utcnow,
 )
-from app.services import crisis_gate
+from app.services import crisis_gate, risk_alerts
+from app.services.email import EmailSender, get_email_sender
 from app.services.memory import is_duplicate_fact
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,8 @@ async def elevenlabs_webhook(
     request: Request,
     db: DbSession,
     settings: Annotated[Settings, Depends(get_settings)],
+    background: BackgroundTasks,
+    sender: Annotated[EmailSender, Depends(get_email_sender)],
     elevenlabs_signature: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
     # La firma se calcula sobre el cuerpo exacto: hay que leerlo en bruto, antes de parsearlo.
@@ -73,17 +76,23 @@ async def elevenlabs_webhook(
     payload = json.loads(body)
     # El acceso a la base de datos es síncrono: lo ejecutamos en un hilo aparte para no
     # bloquear el bucle de eventos de esta función asíncrona.
-    return await run_in_threadpool(_handle_event, db, payload)
+    result, alerts = await run_in_threadpool(_handle_event, db, payload)
+    if alerts:
+        # SSA-16: un aviso por evento de riesgo nuevo, después de responder a ElevenLabs.
+        background.add_task(risk_alerts.send, sender, alerts)
+    return result
 
 
-def _handle_event(db: Session, payload: dict[str, Any]) -> dict[str, str]:
+def _handle_event(
+    db: Session, payload: dict[str, Any]
+) -> tuple[dict[str, str], list[risk_alerts.RiskAlert]]:
     event_type = payload.get("type", "")
     data = payload.get("data") or {}
     conversation_id = data.get("conversation_id")
 
     # Solo procesamos la transcripción; otros tipos (como el audio) se aceptan y se ignoran.
     if event_type != POST_CALL_TRANSCRIPTION or not conversation_id:
-        return {"status": "ignored"}
+        return {"status": "ignored"}, []
 
     # Idempotencia: si ya procesamos este webhook (ElevenLabs puede reenviarlo), no repetimos.
     event = WebhookEvent(conversation_id=conversation_id, event_type=event_type)
@@ -92,12 +101,14 @@ def _handle_event(db: Session, payload: dict[str, Any]) -> dict[str, str]:
         db.flush()
     except IntegrityError:
         db.rollback()
-        return {"status": "duplicate"}
+        return {"status": "duplicate"}, []
 
-    _process_transcription(db, conversation_id, data)
+    new_risk_events = _process_transcription(db, conversation_id, data)
     event.processed_at = utcnow()
     db.commit()
-    return {"status": "processed"}
+    # Después del commit los eventos ya tienen id. Un reenvío del webhook no llega hasta aquí,
+    # así que cada evento tiene un solo aviso.
+    return {"status": "processed"}, risk_alerts.alerts_for(new_risk_events)
 
 
 def _collected(analysis: dict[str, Any], key: str) -> Any:
@@ -112,13 +123,16 @@ def _lines(value: Any) -> list[str]:
     return [line.strip(" -•\t") for line in value.splitlines() if line.strip(" -•\t")]
 
 
-def _process_transcription(db: Session, conversation_id: str, data: dict[str, Any]) -> None:
+def _process_transcription(
+    db: Session, conversation_id: str, data: dict[str, Any]
+) -> list[RiskEvent]:
+    """Guarda lo necesario de la llamada. Devuelve los eventos de riesgo nuevos (SSA-16)."""
     client_data = data.get("conversation_initiation_client_data") or {}
     session_id = (client_data.get("dynamic_variables") or {}).get("session_id")
     session = db.get(VoiceSession, session_id) if session_id else None
     if session is None:
         logger.warning("Webhook sin sesión conocida (conversation_id=%s)", conversation_id)
-        return
+        return []
 
     analysis = data.get("analysis") or {}
     session.elevenlabs_conversation_id = conversation_id
@@ -133,18 +147,21 @@ def _process_transcription(db: Session, conversation_id: str, data: dict[str, An
 
     # El riesgo se procesa siempre, y antes que la memoria: una sesión con riesgo (por la
     # herramienta durante la llamada o por el análisis ahora) no deja recuerdos ni resumen.
+    new_risk_events: list[RiskEvent] = []
     if _collected(analysis, "riesgo_detectado") is True:
         session.risk_flag = True
-        db.add(
-            RiskEvent(
-                user_id=session.user_id,
-                session_id=session.id,
-                source=RiskSource.POST_CALL,
-                reason="Detectado en el análisis post-llamada",
-            )
+        risk_event = RiskEvent(
+            user_id=session.user_id,
+            session_id=session.id,
+            source=RiskSource.POST_CALL,
+            reason="Detectado en el análisis post-llamada",
         )
+        db.add(risk_event)
+        new_risk_events.append(risk_event)
 
-    _check_gate(db, session, data.get("transcript") or [])
+    gate_event = _check_gate(db, session, data.get("transcript") or [])
+    if gate_event is not None:
+        new_risk_events.append(gate_event)
 
     has_guidelines = db.scalar(select(Guideline.id).where(Guideline.session_id == session.id))
 
@@ -167,38 +184,41 @@ def _process_transcription(db: Session, conversation_id: str, data: dict[str, An
         else:
             session.summary = analysis.get("transcript_summary") or session.summary
             _save_new_facts(db, session, _lines(_collected(analysis, "cosas_a_recordar")))
+    return new_risk_events
 
 
-def _check_gate(db: Session, session: VoiceSession, transcript: list[dict[str, Any]]) -> None:
+def _check_gate(
+    db: Session, session: VoiceSession, transcript: list[dict[str, Any]]
+) -> RiskEvent | None:
     """Cuarta capa del protocolo (ADR-003): riesgo explícito que nadie marcó.
 
     Si el agente llamó a registrar-riesgo o el análisis lo detectó, `risk_flag` ya está
     marcado y no hace falta otro evento. Si no, la puerta es la única que lo ha visto: es un
-    fallo del modelo, y se registra para revisarlo (y para avisar al administrador, SSA-16).
+    fallo del modelo, y se registra para revisarlo (el administrador recibe el aviso, SSA-16).
     """
     if session.risk_flag:
-        return
+        return None
     for turn in transcript:
         if turn.get("role") != "user" or not isinstance(turn.get("message"), str):
             continue
         deteccion = crisis_gate.detectar(turn["message"])
         if deteccion:
             session.risk_flag = True
-            db.add(
-                RiskEvent(
-                    user_id=session.user_id,
-                    session_id=session.id,
-                    source=RiskSource.GATE,
-                    reason=f"Puerta post-llamada: {deteccion.patron}",
-                )
+            risk_event = RiskEvent(
+                user_id=session.user_id,
+                session_id=session.id,
+                source=RiskSource.GATE,
+                reason=f"Puerta post-llamada: {deteccion.patron}",
             )
+            db.add(risk_event)
             # Sin la frase: solo el patrón, que no es un dato de la persona.
             logger.warning(
                 "Riesgo explícito sin marcar en la llamada (sesión %s, patrón %s)",
                 session.id,
                 deteccion.patron,
             )
-            return
+            return risk_event
+    return None
 
 
 def _valid_mood(value: Any) -> int | None:

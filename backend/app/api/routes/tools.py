@@ -10,7 +10,7 @@ Las respuestas son mensajes cortos en español: el LLM del agente los lee para s
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -26,13 +26,16 @@ from app.db.models import (
     ScaleResponse,
     ScaleResult,
 )
-from app.services import professional_help, scales
+from app.services import professional_help, risk_alerts, scales
 from app.services.crisis_gate import TEXTO_FIJO
+from app.services.email import EmailSender, get_email_sender
 from app.services.memory import is_duplicate_fact
 
 router = APIRouter(
     prefix="/tools", tags=["server tools"], dependencies=[Depends(require_tool_secret)]
 )
+
+Sender = Annotated[EmailSender, Depends(get_email_sender)]
 
 
 class ToolResult(BaseModel):
@@ -119,19 +122,21 @@ class RiskIn(BaseModel):
 
 
 @router.post("/registrar-riesgo", response_model=ToolResult)
-def register_risk(body: RiskIn, db: DbSession) -> ToolResult:
+def register_risk(
+    body: RiskIn, db: DbSession, background: BackgroundTasks, sender: Sender
+) -> ToolResult:
     session = load_session(db, body.session_id)
     session.risk_flag = True
-    db.add(
-        RiskEvent(
-            user_id=session.user_id,
-            session_id=session.id,
-            source=RiskSource.TOOL,
-            reason=body.motivo or None,
-        )
+    event = RiskEvent(
+        user_id=session.user_id,
+        session_id=session.id,
+        source=RiskSource.TOOL,
+        reason=body.motivo or None,
     )
+    db.add(event)
     db.commit()
-    # TODO: enviar una alerta (correo o Telegram) al responsable del proyecto.
+    # SSA-16: aviso al administrador después de responder; si falla, la respuesta no cambia.
+    background.add_task(risk_alerts.send, sender, risk_alerts.alerts_for([event]))
     return ToolResult(
         mensaje=(
             "Riesgo registrado. Protocolo de crisis: deja la sesión y di ahora el texto fijo "
@@ -163,7 +168,9 @@ class ScaleAnswerIn(BaseModel):
 
 
 @router.post("/registrar-respuesta-escala", response_model=ToolResult)
-def register_scale_answer(body: ScaleAnswerIn, db: DbSession) -> ToolResult:
+def register_scale_answer(
+    body: ScaleAnswerIn, db: DbSession, background: BackgroundTasks, sender: Sender
+) -> ToolResult:
     session = load_session(db, body.session_id)
     try:
         scales.validate_answer(body.escala, body.item, body.valor)
@@ -190,16 +197,16 @@ def register_scale_answer(body: ScaleAnswerIn, db: DbSession) -> ToolResult:
         ) from exc
 
     risk = scales.is_risk_answer(body.escala, body.item, body.valor)
+    risk_event = None
     if risk:
         session.risk_flag = True
-        db.add(
-            RiskEvent(
-                user_id=session.user_id,
-                session_id=session.id,
-                source=RiskSource.PHQ9_ITEM9,
-                reason=f"PHQ-9 ítem 9 = {body.valor}",
-            )
+        risk_event = RiskEvent(
+            user_id=session.user_id,
+            session_id=session.id,
+            source=RiskSource.PHQ9_ITEM9,
+            reason=f"PHQ-9 ítem 9 = {body.valor}",
         )
+        db.add(risk_event)
 
     rows = db.execute(
         select(ScaleResponse.item_number, ScaleResponse.value).where(
@@ -221,6 +228,8 @@ def register_scale_answer(body: ScaleAnswerIn, db: DbSession) -> ToolResult:
         help_reasons = professional_help.evaluate_result(db, session, body.escala, total)
     db.commit()
 
+    if risk_event is not None:
+        background.add_task(risk_alerts.send, sender, risk_alerts.alerts_for([risk_event]))
     if risk:
         # SSA-15: el texto fijo va en la respuesta, palabra por palabra, para que el agente no
         # lo improvise. El motivo no se devuelve: el riesgo no entra en la memoria (SSA-49).
