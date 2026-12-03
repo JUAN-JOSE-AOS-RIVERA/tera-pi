@@ -148,6 +148,9 @@ EMAIL_FROM_ADDRESS=no-responder@tera-pi.pygmalion.cloud
 SCALEWAY_SECRET_KEY=LA_DE_SCALEWAY
 SCALEWAY_PROJECT_ID=EL_DE_SCALEWAY
 
+# Aviso de cada evento de riesgo (SSA-16). Sin él la API no arranca en producción.
+ADMIN_ALERT_EMAIL=TU_EMAIL
+
 # TEMPORAL: login de prueba hasta el ADR de autenticación.
 ALLOW_DEV_AUTH=true
 DEV_AUTH_ALLOWED_EMAILS=TU_EMAIL
@@ -310,6 +313,16 @@ Lo que necesita el login de verdad (ADR-004), además del `.env` del paso 4.
 
 La API no arranca en producción con `EMAIL_BACKEND=console` o sin clave ni proyecto. El código solo conoce la interfaz `EmailSender` (`backend/app/services/email/`): cambiar de proveedor es una clase nueva y una variable.
 
+### Aviso de eventos de riesgo (SSA-16)
+
+Cada evento de riesgo envía un email a `ADMIN_ALERT_EMAIL` por Scaleway, con solo el id, la fecha y la fuente. Para revisarlos y marcarlos (ver [protocolo de crisis](../protocolo-crisis.md#aviso-al-administrador-ssa-16)):
+
+```bash
+cd /home/pygmalion-api-tera-pi/tera-pi/backend
+.venv/bin/python -m app.tasks.risk_events pendientes
+.venv/bin/python -m app.tasks.risk_events revisar 42
+```
+
 ### Límite por IP en Nginx
 
 La regla 9 de ADR-004 pone el límite por IP en Nginx, antes de FastAPI. En CloudPanel, en el vhost de `api.tera-pi.pygmalion.cloud`:
@@ -342,6 +355,7 @@ sudo journalctl -u tera-pi-purge -n 5       # "Borradas N sesiones y M tokens"
 | `POST /api/sesiones` → 403 | Tu email no está en `DEV_AUTH_ALLOWED_EMAILS` | Mayúsculas no importan; espacios y erratas sí |
 | `POST /api/sesiones` → 502 | ElevenLabs rechaza la API key o el agent id | El log muestra el código de ElevenLabs |
 | `POST /api/...` → 403 `Origen no permitido` o 415 | Falta el `Origin` o el cuerpo JSON (ADR-004, regla 2) | El frontend envía `Content-Type: application/json` y un cuerpo (`{}` si no hay datos) |
+| No llega el aviso de riesgo; en el log `sin aviso: falta ADMIN_ALERT_EMAIL` o `No se pudo enviar el aviso` | Variable vacía, o el mismo problema de Scaleway que los otros emails | El id del evento está en el log: `app.tasks.risk_events pendientes` |
 | No llegan los emails; en el log `No se pudo enviar el email` | Clave o proyecto de Scaleway, o dominio sin verificar | El código de Scaleway en el log; el estado del dominio en la consola |
 | Error de CORS en la consola del navegador | El origen de la página no está en `CORS_ORIGINS` | Debe ser exactamente `http://localhost:4200` |
 | Tools → 401 en el log | `TOOLS_SHARED_SECRET` distinto en la VPS y en ElevenLabs | `deploy_agent.py --rotar-secreto-tools` |
@@ -366,3 +380,4 @@ sudo journalctl -u tera-pi-purge -n 5       # "Borradas N sesiones y M tokens"
 - [ ] Dominio verificado en Scaleway TEM (SPF, DKIM, DMARC) y `EMAIL_BACKEND=scaleway` con su clave
 - [ ] Límite por IP de Nginx en las rutas de `/api/auth/*`
 - [ ] `tera-pi-purge.timer` activo
+- [ ] `ADMIN_ALERT_EMAIL` en el `.env` y un aviso de prueba recibido (SSA-16)

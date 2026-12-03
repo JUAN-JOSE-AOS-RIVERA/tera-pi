@@ -26,6 +26,8 @@ os.environ.update(
         "DEV_AUTH_DISPLAY_NAME": "",
         "CORS_ORIGINS": "http://localhost:4200",
         "CONSENT_VERSION": "2026-11-test",
+        # Recibe el aviso de cada evento de riesgo (SSA-16).
+        "ADMIN_ALERT_EMAIL": "admin@example.com",
     }
 )
 

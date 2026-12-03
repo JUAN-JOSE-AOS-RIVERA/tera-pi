@@ -26,6 +26,7 @@ backend/
 │       ├── elevenlabs.py    # signed URL
 │       ├── passwords.py     # reglas de las contraseñas (ADR-004, regla 6)
 │       ├── memory.py        # memoria → variables dinámicas del agente
+│       ├── risk_alerts.py   # aviso al administrador de cada evento de riesgo (SSA-16)
 │       └── scales.py        # PHQ-9, GAD-7, PSS-10: validación y puntuación
 ├── migrations/              # migraciones de Alembic
 ├── tests/                   # tests con SQLite en memoria (no necesitan MySQL)

@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     scaleway_region: str = "fr-par"
     scaleway_api_base: str = "https://api.scaleway.com"
 
+    # Email que recibe un aviso por cada evento de riesgo (SSA-16). Obligatorio en producción.
+    # Vacío en local: el evento se registra igual y el log dice que no hubo aviso.
+    admin_alert_email: str = ""
+
     # TEMPORAL hasta el ADR de autenticación: permite identificar al usuario con la cabecera
     # X-Dev-User-Email. Nunca debe estar activo con usuarios reales.
     allow_dev_auth: bool = False
@@ -117,6 +121,9 @@ class Settings(BaseSettings):
             )
         if not self.frontend_base_url.startswith("https://"):
             raise ValueError("En producción, FRONTEND_BASE_URL tiene que empezar por https://")
+        if "@" not in self.admin_alert_email:
+            # Sin él, nadie se entera de un evento de riesgo (SSA-16).
+            raise ValueError("En producción, ADMIN_ALERT_EMAIL tiene que ser un email")
         return self
 
 
