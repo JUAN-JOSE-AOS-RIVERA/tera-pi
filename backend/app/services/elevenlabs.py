@@ -30,3 +30,23 @@ def get_signed_url() -> str:
     if not signed_url:
         raise ElevenLabsError("La respuesta de ElevenLabs no incluye signed_url")
     return signed_url
+
+
+def get_conversation_token() -> str:
+    """Token WebRTC de un solo uso para el SDK nativo de Android (LiveKit/ElevenLabs)."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{settings.elevenlabs_api_base}/v1/convai/conversation/token",
+            params={"agent_id": settings.elevenlabs_agent_id},
+            headers={"xi-api-key": settings.elevenlabs_api_key.get_secret_value()},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ElevenLabsError(f"No se pudo obtener el token de conversación: {exc}") from exc
+
+    token = response.json().get("token")
+    if not token:
+        raise ElevenLabsError("La respuesta de ElevenLabs no incluye token")
+    return token

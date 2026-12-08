@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, health, sessions, tools, webhooks
+from app.api.routes import auth, health, progress, sessions, tools, webhooks
 from app.core.config import get_settings
 from app.core.security import untrusted_origin_or_body
 
@@ -45,11 +45,14 @@ def make_origin_guard(allowed: list[str]):
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         if request.url.path.startswith("/api/"):
+            auth_header = request.headers.get("authorization") or ""
             rejected = untrusted_origin_or_body(
                 request.method,
                 request.headers.get("origin"),
                 request.headers.get("content-type"),
                 allowed,
+                client_platform=request.headers.get("x-client-platform"),
+                has_bearer=auth_header.lower().startswith("bearer "),
             )
             if rejected:
                 code, detail = rejected
@@ -78,12 +81,19 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Authorization", "X-Dev-User-Email", "X-Dev-Token"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "X-Client-Platform",
+            "X-Dev-User-Email",
+            "X-Dev-Token",
+        ],
     )
     app.add_exception_handler(RequestValidationError, validation_error_without_input)
     app.include_router(auth.router)
     app.include_router(health.router)
+    app.include_router(progress.router)
     app.include_router(sessions.router)
     app.include_router(tools.router)
     app.include_router(webhooks.router)
