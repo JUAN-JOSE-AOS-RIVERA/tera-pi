@@ -13,13 +13,13 @@ restablecer la contraseña y límite de intentos fallidos.
 from datetime import timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUser, DbSession, SessionCookie
+from app.api.deps import BearerToken, CurrentUser, DbSession, SessionCookie
 from app.core.config import Settings, get_settings
 from app.db.models import AuthTokenKind, Consent, ConsentKind, User, utcnow
 from app.services import auth_emails
@@ -108,6 +108,19 @@ class MeResponse(BaseModel):
     @classmethod
     def of(cls, user: User) -> "MeResponse":
         return cls(
+            email=user.email,
+            nombre=user.display_name,
+            email_verificado=user.email_verified_at is not None,
+        )
+
+
+class MobileLoginResponse(MeResponse):
+    token: str
+
+    @classmethod
+    def with_token(cls, user: User, token: str) -> "MobileLoginResponse":
+        return cls(
+            token=token,
             email=user.email,
             nombre=user.display_name,
             email_verificado=user.email_verified_at is not None,
@@ -260,6 +273,35 @@ def _register_failed_login(
     background.add_task(auth_emails.send_quietly, sender, message, user.id)
 
 
+def _authenticate_user(
+    body: LoginRequest,
+    db: DbSession,
+    background: BackgroundTasks,
+    sender: EmailSender,
+) -> User | None:
+    """Verifica email/contraseña con tiempo constante, bloqueo tras 5 fallos y rehash Argon2."""
+    user = db.scalar(select(User).where(User.email == _normalize_email(body.email)))
+    if user is None or user.password_hash is None:
+        # Mismo tiempo de respuesta que con una cuenta real.
+        verify_dummy(body.password)
+        return None
+
+    correct = verify_password(user.password_hash, body.password)
+    if user.locked_until is not None and user.locked_until > utcnow():
+        # Durante un bloqueo los intentos no cuentan, ni siquiera el correcto.
+        return None
+    if not correct:
+        _register_failed_login(db, user, background, sender)
+        return None
+
+    user.failed_login_count = 0
+    user.lock_count = 0
+    user.locked_until = None
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(body.password)
+    return user
+
+
 @router.post("/login", response_model=MeResponse)
 def login(
     body: LoginRequest,
@@ -272,26 +314,9 @@ def login(
     # Las respuestas de error se devuelven (no se lanzan) para que se envíe el aviso de
     # bloqueo: FastAPI no ejecuta las tareas en segundo plano si se lanza una excepción.
     rejected = JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": BAD_LOGIN})
-
-    user = db.scalar(select(User).where(User.email == _normalize_email(body.email)))
-    if user is None or user.password_hash is None:
-        # Mismo tiempo de respuesta que con una cuenta real.
-        verify_dummy(body.password)
+    user = _authenticate_user(body, db, background, sender)
+    if user is None:
         return rejected
-
-    correct = verify_password(user.password_hash, body.password)
-    if user.locked_until is not None and user.locked_until > utcnow():
-        # Durante un bloqueo los intentos no cuentan, ni siquiera el correcto.
-        return rejected
-    if not correct:
-        _register_failed_login(db, user, background, sender)
-        return rejected
-
-    user.failed_login_count = 0
-    user.lock_count = 0
-    user.locked_until = None
-    if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(body.password)
     if session_token:
         # La sesión anterior de este navegador deja de valer: siempre un token nuevo.
         delete_session(db, session_token)
@@ -301,11 +326,56 @@ def login(
     return MeResponse.of(user)
 
 
+@router.post("/mobile/login", response_model=MobileLoginResponse)
+def mobile_login(
+    body: LoginRequest,
+    db: DbSession,
+    background: BackgroundTasks,
+    sender: Sender,
+    origin: Annotated[str | None, Header()] = None,
+    bearer_token: BearerToken = None,
+):
+    """Login para la app móvil nativa: devuelve un token Bearer revocable (misma tabla
+    `auth_sessions` con SHA-256 y misma caducidad que la cookie web).
+
+    Rechaza cualquier petición con cabecera `Origin` para que JavaScript en un navegador no pueda
+    obtener nunca un token en claro (ADR-004, regla 1 y 3).
+    """
+    if origin is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo disponible para la aplicación móvil",
+        )
+    rejected = JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": BAD_LOGIN})
+    user = _authenticate_user(body, db, background, sender)
+    if user is None:
+        return rejected
+    if bearer_token:
+        delete_session(db, bearer_token)
+    token = create_session(db, user)
+    db.commit()
+    return MobileLoginResponse.with_token(user, token)
+
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(response: Response, db: DbSession, session_token: SessionCookie = None) -> None:
-    if session_token:
-        delete_session(db, session_token)
+def logout(
+    response: Response,
+    db: DbSession,
+    session_token: SessionCookie = None,
+    bearer_token: BearerToken = None,
+) -> None:
+    token = session_token or bearer_token
+    if token:
+        delete_session(db, token)
         db.commit()
+    _clear_session_cookie(response)
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all(response: Response, db: DbSession, user: CurrentUser) -> None:
+    """Cierra todas las sesiones del usuario en web y móvil (ADR-004, regla 5)."""
+    delete_all_sessions(db, user)
+    db.commit()
     _clear_session_cookie(response)
 
 

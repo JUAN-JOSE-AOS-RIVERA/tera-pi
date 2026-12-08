@@ -16,19 +16,35 @@ DbSession = Annotated[Session, Depends(get_db)]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 
 
+def extract_bearer_token(authorization: Annotated[str | None, Header()] = None) -> str | None:
+    """Extrae el token de `Authorization: Bearer <token>` para clientes móviles nativos."""
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    token = token.strip()
+    return token or None
+
+
+BearerToken = Annotated[str | None, Depends(extract_bearer_token)]
+
+
 def get_current_user(
     db: DbSession,
     settings: Annotated[Settings, Depends(get_settings)],
     session_token: SessionCookie = None,
+    bearer_token: BearerToken = None,
     x_dev_user_email: Annotated[str | None, Header()] = None,
     x_dev_token: Annotated[str | None, Header()] = None,
 ) -> User:
-    """El usuario de la cookie de sesión (ADR-004).
+    """El usuario de la cookie de sesión (web) o token Bearer (app móvil, ADR-004).
 
-    Sin cookie y con ALLOW_DEV_AUTH=true, se usa el login de prueba (hasta SSA-24).
+    Sin sesión y con ALLOW_DEV_AUTH=true, se usa el login de prueba (hasta SSA-24).
     """
-    if session_token:
-        user = resolve_session(db, session_token)
+    token = session_token or bearer_token
+    if token:
+        user = resolve_session(db, token)
         if user is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesión caducada")
         return user
