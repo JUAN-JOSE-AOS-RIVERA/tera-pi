@@ -7,7 +7,7 @@
 
 ## Contexto
 
-Tera-pi mantiene una conversación por voz en manos libres. En cada turno hay cuatro piezas:
+Epictenes mantiene una conversación por voz en manos libres. En cada turno hay cuatro piezas:
 
 1. **STT** (voz a texto): entiende lo que dice el usuario.
 2. **Gestión de turnos**: detecta cuándo ha terminado de hablar y permite interrumpir.
@@ -51,7 +51,7 @@ Descartada: hay que resolver audio en tiempo real, detección de fin de habla e 
 
 Motivos: es la vía más simple para el MVP, no exige un segundo proveedor ni otra API key, tiene la menor latencia y permite aprender la plataforma a fondo.
 
-**Condición para revisar esta decisión:** antes de abrir Tera-pi a usuarios reales fuera del círculo de pruebas, se escribirá un ADR nuevo para valorar el paso a la opción B (Custom LLM), que es la que da una puerta de crisis determinista. El backend se diseña desde ya para que ese paso sea pequeño.
+**Condición para revisar esta decisión:** antes de abrir Epictenes a usuarios reales fuera del círculo de pruebas, se escribirá un ADR nuevo para valorar el paso a la opción B (Custom LLM), que es la que da una puerta de crisis determinista. El backend se diseña desde ya para que ese paso sea pequeño.
 
 > **Revisada el 28/11/2026 en [ADR-003](ADR-003-custom-llm.md):** se mantiene la opción A. La puerta determinista se pasa después de la llamada, en el webhook (cuarta capa del protocolo).
 

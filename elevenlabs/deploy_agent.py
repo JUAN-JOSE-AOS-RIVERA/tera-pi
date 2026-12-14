@@ -1,4 +1,4 @@
-"""Crea o actualiza en ElevenLabs todo lo que necesita el agente de Tera-pi.
+"""Crea o actualiza en ElevenLabs todo lo que necesita el agente de Epictenes.
 
 Uso (desde la carpeta backend/, que ya tiene httpx instalado):
 

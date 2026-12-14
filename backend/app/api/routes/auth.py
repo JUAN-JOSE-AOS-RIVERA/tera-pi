@@ -3,7 +3,7 @@ restablecer la contraseña y límite de intentos fallidos.
 
 - La contraseña se guarda solo como hash Argon2id en `users.password_hash`; nunca en claro.
 - Las respuestas que dirían si un email tiene cuenta (registro, "he olvidado mi contraseña",
-  entrar) son iguales exista o no: así no se puede averiguar quién usa Tera-pi.
+  entrar) son iguales exista o no: así no se puede averiguar quién usa Epictenes.
 - Los emails se envían en segundo plano, después de responder: el tiempo de respuesta
   tampoco dice si hay una cuenta.
 - La comprobación de `Origin` y JSON (regla 2) está en un middleware para todo `/api/*`

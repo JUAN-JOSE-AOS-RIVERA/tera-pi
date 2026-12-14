@@ -651,3 +651,90 @@ def test_gate_ignores_harmless_phrases(client, db_session, voice_session):
     db_session.refresh(voice_session)
     assert voice_session.risk_flag is False
     assert db_session.query(RiskEvent).count() == 0
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_cors_preflight_allows_rest_methods(client, method):
+    response = client.options(
+        "/api/sesiones",
+        headers={
+            "Origin": "http://localhost:4200",
+            "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    allowed = response.headers.get("access-control-allow-methods", "")
+    assert method in allowed
+
+
+# --- Audio de sesión (proxy autenticado de ElevenLabs) ------------------------
+
+
+def test_get_session_audio_streams_for_owner(client, db_session, voice_session, monkeypatch):
+    voice_session.elevenlabs_conversation_id = "conv_audio_123"
+    db_session.commit()
+
+    def fake_audio(conv_id: str):
+        assert conv_id == "conv_audio_123"
+        return b"ID3-fake-mp3-bytes", "audio/mpeg"
+
+    monkeypatch.setattr(elevenlabs, "get_conversation_audio", fake_audio)
+
+    response = client.get(
+        f"/api/sesiones/{voice_session.id}/audio",
+        headers={"X-Dev-User-Email": "laura@example.com"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"ID3-fake-mp3-bytes"
+    assert response.headers["content-type"].startswith("audio/mpeg")
+    assert "no-store" in response.headers["cache-control"]
+
+
+def test_get_session_audio_hides_other_users_sessions(client, db_session, voice_session):
+    voice_session.elevenlabs_conversation_id = "conv_private_456"
+    db_session.commit()
+
+    response = client.get(
+        f"/api/sesiones/{voice_session.id}/audio",
+        headers={"X-Dev-User-Email": "otro@example.com"},
+    )
+    assert response.status_code == 404
+
+
+def test_get_session_audio_returns_404_when_expired(client, db_session, voice_session, monkeypatch):
+    voice_session.elevenlabs_conversation_id = "conv_expired_789"
+    db_session.commit()
+
+    def fake_missing(_conv_id: str):
+        raise elevenlabs.ElevenLabsNotFoundError("not found")
+
+    monkeypatch.setattr(elevenlabs, "get_conversation_audio", fake_missing)
+
+    response = client.get(
+        f"/api/sesiones/{voice_session.id}/audio",
+        headers={"X-Dev-User-Email": "laura@example.com"},
+    )
+    assert response.status_code == 404
+
+
+def test_delete_session_audio_removes_elevenlabs_recording(
+    client, db_session, voice_session, monkeypatch
+):
+    voice_session.elevenlabs_conversation_id = "conv_delete_321"
+    db_session.commit()
+    deleted: list[str] = []
+    monkeypatch.setattr(elevenlabs, "delete_conversation", lambda cid: deleted.append(cid))
+
+    response = client.delete(
+        f"/api/sesiones/{voice_session.id}/audio",
+        headers={
+            **FRONTEND_HEADERS,
+            "Content-Type": "application/json",
+            "X-Dev-User-Email": "laura@example.com",
+        },
+    )
+    assert response.status_code == 204
+    assert deleted == ["conv_delete_321"]
+    db_session.refresh(voice_session)
+    assert voice_session.elevenlabs_conversation_id is None

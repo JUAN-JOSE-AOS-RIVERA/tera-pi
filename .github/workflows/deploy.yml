@@ -1,0 +1,114 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test & Build Production Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Test backend (Ruff & Pytest)
+        working-directory: backend
+        run: |
+          uv python install 3.12
+          uv sync --frozen
+          uv run ruff check .
+          uv run pytest -q
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Test and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --watch=false
+          npm run build
+
+      - name: Package frontend production bundle
+        run: |
+          test -f frontend/dist/epictenes-web/browser/index.html
+          tar -czf epictenes-frontend.tar.gz -C frontend/dist/epictenes-web/browser .
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: epictenes-frontend
+          path: epictenes-frontend.tar.gz
+          retention-days: 7
+
+  deploy:
+    name: Deploy Backend & Frontend to VPS
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: epictenes-frontend
+
+      - name: Verify required VPS secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Faltan secrets de despliegue en GitHub (VPS_HOST, VPS_USER o VPS_SSH_KEY)."
+            exit 1
+          fi
+
+      - name: Configure SSH client
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload frontend bundle and deploy backend + frontend on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          scp -i ~/.ssh/id_deploy -P "$PORT" epictenes-frontend.tar.gz "${VPS_USER}@${VPS_HOST}:/tmp/epictenes-frontend.tar.gz"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "${VPS_USER}@${VPS_HOST}" \
+            "sudo -n bash /home/pygmalion-api-tera-pi/tera-pi/deploy/deploy.sh main && sudo -n bash /home/pygmalion-api-tera-pi/tera-pi/deploy/deploy-frontend.sh /tmp/epictenes-frontend.tar.gz"

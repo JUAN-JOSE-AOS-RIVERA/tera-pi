@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # "scaleway" lo envía con Scaleway Transactional Email.
     email_backend: Literal["console", "scaleway"] = "console"
     email_from_address: str = "no-responder@tera-pi.pygmalion.cloud"
-    email_from_name: str = "Tera-pi"
+    email_from_name: str = "Epictenes"
     scaleway_secret_key: SecretStr | None = None
     scaleway_project_id: str = ""
     scaleway_region: str = "fr-par"

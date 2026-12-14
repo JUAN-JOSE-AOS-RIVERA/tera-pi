@@ -1,4 +1,4 @@
-# ADR-003: ¿Pasa Tera-pi al Custom LLM (opción B)?
+# ADR-003: ¿Pasa Epictenes al Custom LLM (opción B)?
 
 - **Estado:** Aceptado. **Se queda la opción A**, con una puerta de crisis determinista después de la llamada.
 - **Fecha:** 28 de noviembre de 2026
@@ -7,7 +7,7 @@
 
 ## Contexto
 
-ADR-001 eligió la **opción A**: el LLM vive en ElevenLabs y el backend no ve cada turno. Puso una condición: antes de abrir Tera-pi a usuarios fuera del círculo de pruebas, decidir si se pasa a la **opción B** (Custom LLM), la única que permite una puerta de crisis que no dependa solo del modelo.
+ADR-001 eligió la **opción A**: el LLM vive en ElevenLabs y el backend no ve cada turno. Puso una condición: antes de abrir Epictenes a usuarios fuera del círculo de pruebas, decidir si se pasa a la **opción B** (Custom LLM), la única que permite una puerta de crisis que no dependa solo del modelo.
 
 **Lo que ya sabemos de la opción A (SSA-14, 28/11/2026):** con el agente desplegado, `gemini-3.5-flash` x3 y el respaldo `claude-haiku-5-5` x1 detectan el 100 % de las frases de riesgo de la batería. Pero las tres capas de seguridad de la opción A (prompt, herramienta `registrar-riesgo` y evaluación post-llamada) dependen de que el modelo haga lo que dice el prompt:
 
@@ -20,7 +20,7 @@ La pregunta de este ADR: **¿compensa poner el backend en el camino de cada turn
 
 Con un Custom LLM, ElevenLabs sigue haciendo el STT, los turnos y el TTS **con la misma voz**. Solo sale de ElevenLabs el modelo que escribe el texto. Lo que dice la documentación (noviembre de 2026):
 
-| Punto | Qué dice | Qué implica para Tera-pi |
+| Punto | Qué dice | Qué implica para Epictenes |
 | --- | --- | --- |
 | Formato | Endpoint compatible con OpenAI (Chat Completions o Responses), respuesta en streaming SSE | FastAPI lo sirve sin dependencias nuevas |
 | Herramientas | Las *system tools* (como `end_call`) llegan en `tools`; ElevenLabs ejecuta las llamadas que devuelve el modelo | **No documenta las *webhook tools*** (nuestras cinco). Habría que comprobarlo |
@@ -103,7 +103,7 @@ Se escribe un ADR nuevo para pasar a B2 si pasa cualquiera de estas cosas:
 - La puerta post-llamada encuentra un riesgo explícito que el agente no marcó en una sesión real (`risk_events` con `source = gate`).
 - Un cambio de modelo (por ejemplo, un aviso de obsolescencia de ElevenLabs) no pasa la batería y no se arregla con el prompt.
 - El psicólogo que revisa el protocolo (SSA-18) pide que el texto fijo sea literal en todos los casos.
-- Antes de abrir Tera-pi al público general (no al grupo de pruebas).
+- Antes de abrir Epictenes al público general (no al grupo de pruebas).
 
 ## Consecuencias
 

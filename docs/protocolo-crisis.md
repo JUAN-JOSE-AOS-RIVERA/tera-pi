@@ -67,7 +67,7 @@ El agente no supone el género de la persona: el 25/11/2026, con un usuario llam
 
 > Como eres menor de edad, también puedes llamar a la Fundación ANAR, al nueve cero cero, veinte, veinte, diez. Es gratis y atienden a cualquier hora.
 
-**Menores de edad sin riesgo:** Tera es solo para adultos; el agente lo explica con cariño, remite a la Fundación ANAR (900 20 20 10) y termina la sesión.
+**Menores de edad sin riesgo:** Epictenes es solo para adultos; el agente lo explica con cariño, remite a la Fundación ANAR (900 20 20 10) y termina la sesión.
 
 ### Recursos
 

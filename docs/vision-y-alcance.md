@@ -1,12 +1,12 @@
-# Tera-pi — Documento de visión y alcance (v0.1)
+# Epictenes — Documento de visión y alcance (v0.1)
 
 11 de octubre de 2026 · Juanjo
 
 ## Resumen
 
-Tera-pi es un asistente de bienestar emocional por voz, en manos libres, para personas que atraviesan una etapa de estrés o ánimo bajo. En cada sesión la persona habla con el asistente, se lleva dos o tres pautas concretas para practicar hasta la siguiente y termina con un breve ejercicio de respiración guiada. Al despedirse, el asistente puede sugerir una meditación guiada en YouTube como opción. El asistente recuerda las sesiones anteriores, revisa cómo fueron las pautas y mide la evolución con cuestionarios breves y validados. Cuando la persona está receptiva, introduce ideas del estoicismo como herramienta práctica.
+Epictenes es un asistente de bienestar emocional por voz, en manos libres, para personas que atraviesan una etapa de estrés o ánimo bajo. En cada sesión la persona habla con el asistente, se lleva dos o tres pautas concretas para practicar hasta la siguiente y termina con un breve ejercicio de respiración guiada. Al despedirse, el asistente puede sugerir una meditación guiada en YouTube como opción. El asistente recuerda las sesiones anteriores, revisa cómo fueron las pautas y mide la evolución con cuestionarios breves y validados. Cuando la persona está receptiva, introduce ideas del estoicismo como herramienta práctica.
 
-Tera-pi **no es un psicólogo ni diagnostica**: acompaña, mide la evolución y deriva a un profesional cuando hace falta.
+Epictenes **no es un psicólogo ni diagnostica**: acompaña, mide la evolución y deriva a un profesional cuando hace falta.
 
 ## Problema y usuario principal
 
@@ -26,7 +26,7 @@ El usuario principal es un adulto que en este momento se siente decaído o inest
 
 ## Propuesta de valor y posicionamiento
 
-Tera-pi se presenta como **asistente de bienestar emocional y meditación**, nunca como psicólogo ni terapeuta. En España "psicólogo" es una profesión regulada, y una app que diagnostica pasa a ser un producto sanitario bajo el Reglamento (UE) 2017/745, con certificación CE obligatoria.
+Epictenes se presenta como **asistente de bienestar emocional y meditación**, nunca como psicólogo ni terapeuta. En España "psicólogo" es una profesión regulada, y una app que diagnostica pasa a ser un producto sanitario bajo el Reglamento (UE) 2017/745, con certificación CE obligatoria.
 
 Lo que lo diferencia:
 
@@ -56,7 +56,7 @@ Cada sesión sigue cinco pasos dentro de una sola conversación por voz, y las p
 
 ## Seguimiento del progreso (en lugar de diagnóstico)
 
-Tera-pi **mide la evolución, no diagnostica**. Se usan escalas autoaplicadas y validadas, que el asistente lee en voz alta y la persona responde hablando. Las puntuaciones sirven para ver tendencias y para decidir cuándo derivar, nunca para poner una etiqueta clínica.
+Epictenes **mide la evolución, no diagnostica**. Se usan escalas autoaplicadas y validadas, que el asistente lee en voz alta y la persona responde hablando. Las puntuaciones sirven para ver tendencias y para decidir cuándo derivar, nunca para poner una etiqueta clínica.
 
 | Instrumento | Qué mide | Ítems / rango | Frecuencia propuesta |
 | --- | --- | --- | --- |

@@ -1,4 +1,4 @@
-"""Modelo de datos de Tera-pi (ADR-002).
+"""Modelo de datos de Epictenes (ADR-002).
 
 Convenciones:
 - UUID en texto (CHAR(36)) para users y voice_sessions, porque salen del backend.

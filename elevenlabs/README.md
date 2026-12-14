@@ -1,6 +1,6 @@
 # Agente de ElevenLabs
 
-Configuración del agente de voz de Tera-pi. Según el [ADR-001](../docs/adr/ADR-001-arquitectura-conversacion-voz.md), regla 1, **vive en git y se despliega con un script**. No se edita a mano en el panel: si cambias algo allí, el siguiente despliegue lo sobrescribe.
+Configuración del agente de voz de Epictenes. Según el [ADR-001](../docs/adr/ADR-001-arquitectura-conversacion-voz.md), regla 1, **vive en git y se despliega con un script**. No se edita a mano en el panel: si cambias algo allí, el siguiente despliegue lo sobrescribe.
 
 | Fichero | Qué contiene |
 | --- | --- |

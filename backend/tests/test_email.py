@@ -21,7 +21,7 @@ def scaleway(handler) -> ScalewayEmailSender:
         project_id="project-id",
         region="fr-par",
         from_address="no-responder@tera-pi.pygmalion.cloud",
-        from_name="Tera-pi",
+        from_name="Epictenes",
         transport=httpx.MockTransport(handler),
     )
 
@@ -42,7 +42,7 @@ def test_scaleway_sends_expected_request():
     )
     assert request.headers["X-Auth-Token"] == "scw-secret"
     assert json.loads(request.content) == {
-        "from": {"email": "no-responder@tera-pi.pygmalion.cloud", "name": "Tera-pi"},
+        "from": {"email": "no-responder@tera-pi.pygmalion.cloud", "name": "Epictenes"},
         "to": [{"email": "laura@example.com"}],
         "subject": "Asunto",
         "text": "Texto",
