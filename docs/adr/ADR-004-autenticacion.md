@@ -153,19 +153,9 @@ El objetivo es frenar a quien prueba contraseñas sin dejar bloqueada a la perso
 
 Los emails de verificación, de restablecimiento y de aviso salen de un proveedor de email transaccional con servidores en la UE, con SPF, DKIM y DMARC configurados en `pygmalion.cloud`. Los emails no incluyen nunca datos de las sesiones.
 
-**Proveedor: Scaleway Transactional Email** (región `fr-par`), elegido en SSA-22.
+**Proveedor: Brevo Transactional Email** (servidores en la UE), con API key de mínimo privilegio restringida exclusivamente a **Emails transaccionales** (sin permisos sobre contactos ni campañas de marketing) y sin requisito de tarjeta de crédito en el plan gratuito (300 emails al día).
 
-| | Scaleway TEM | Brevo | Lettermint |
-| --- | --- | --- | --- |
-| Empresa | Proveedor cloud francés | Francesa (París) | Neerlandesa, muy pequeña |
-| Gratis | 300 emails al mes | 300 emails al día | 300 emails al mes |
-| Después | 0,25 € por 1.000, sin cuota fija | Desde 9 $ al mes | Desde 10 € al mes |
-
-- **Scaleway:** los emails solo pasan por sus servidores, en París, donde está también la VPS. El grupo de pruebas envía unas decenas de emails al mes: cuesta 0 €. Solo permite emails transaccionales, no marketing: en una app de salud no hay herramientas de marketing junto a los datos de las personas.
-- **Brevo** (segunda opción): plan gratuito mayor y datos en la UE, pero es sobre todo una plataforma de marketing, y suspende cuentas con facilidad por sus reglas contra el abuso.
-- **Lettermint:** se fundó en 2025 y tiene 2 empleados. Es mucho riesgo para el email que permite restablecer la contraseña.
-
-**El código no depende de Scaleway.** Usa una interfaz `EmailSender` con tres implementaciones: Scaleway (su API HTTP, con `httpx`), `console` (escribe el email en el log, para desarrollo local) y una falsa para los tests. Cambiar de proveedor es una clase nueva y la variable `EMAIL_BACKEND`. En producción la API no arranca con `console`.
+**El código no depende de Brevo.** Usa una interfaz `EmailSender` con tres implementaciones: Brevo (su API HTTP v3, con `httpx`), `console` (escribe el email en el log, para desarrollo local) y una falsa para los tests. Cambiar de proveedor es una clase nueva y la variable `EMAIL_BACKEND`. En producción la API no arranca con `console`.
 
 Los emails se envían **después de responder** (tareas en segundo plano de FastAPI). Así la petición es rápida y su tiempo de respuesta no dice si hay una cuenta con ese email. Si el envío falla, se registra en el log el id del usuario, nunca la dirección ni el enlace.
 
