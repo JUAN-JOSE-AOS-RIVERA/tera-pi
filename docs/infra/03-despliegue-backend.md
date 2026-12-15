@@ -141,12 +141,12 @@ CORS_ORIGINS=https://tera-pi.pygmalion.cloud,http://localhost:4200
 # Sin ella la API no arranca. Cámbiala cuando cambien los textos.
 CONSENT_VERSION=VERSIÓN_DE_LOS_TEXTOS
 
-# Emails de la cuenta (ADR-004, regla 10). Ver "Emails con Scaleway" más abajo.
+# Emails de la cuenta (ADR-004, regla 10). Ver "Emails con Brevo" más abajo.
 FRONTEND_BASE_URL=https://tera-pi.pygmalion.cloud
-EMAIL_BACKEND=scaleway
-EMAIL_FROM_ADDRESS=no-responder@tera-pi.pygmalion.cloud
-SCALEWAY_SECRET_KEY=LA_DE_SCALEWAY
-SCALEWAY_PROJECT_ID=EL_DE_SCALEWAY
+EMAIL_BACKEND=brevo
+EMAIL_FROM_ADDRESS=no-responder@pygmalion.cloud
+EMAIL_FROM_NAME=Epictenes
+BREVO_API_KEY=LA_DE_BREVO
 
 # Aviso de cada evento de riesgo (SSA-16). Sin él la API no arranca en producción.
 ADMIN_ALERT_EMAIL=TU_EMAIL
@@ -304,18 +304,18 @@ Si el despliegue malo incluía una migración, antes hay que deshacerla con `.ve
 
 Lo que necesita el login de verdad (ADR-004), además del `.env` del paso 4.
 
-### Emails con Scaleway
+### Emails con Brevo
 
-1. En la consola de Scaleway, crea un proyecto (o usa el de siempre) y añade el dominio de envío en **Transactional Email**, región **Paris (fr-par)**.
-2. Añade en el DNS de `pygmalion.cloud` los registros que indica Scaleway: SPF, DKIM y DMARC. Espera a que el dominio salga como verificado.
-3. En **IAM**, crea una aplicación con una política que solo permita enviar emails transaccionales (`TransactionalEmailEmailCreate` o equivalente) en ese proyecto, y genera su API key.
-4. En el `.env` de la VPS: `SCALEWAY_SECRET_KEY` (la clave secreta), `SCALEWAY_PROJECT_ID` y `EMAIL_BACKEND=scaleway`. Guarda la clave en el gestor de contraseñas.
+1. En Brevo (**Remitentes, dominios e IP → Dominios**), añade y autentica `pygmalion.cloud` con sus registros DKIM y DMARC en el DNS de Hostinger (**sin** configurar `tera-pi` como *branded subdomain*, porque ese subdominio es el frontend).
+2. En **Remitentes**, añade `no-responder@pygmalion.cloud`.
+3. En **SMTP y API → Claves API**, genera una API key con permiso únicamente en **Emails transaccionales** (`Todos`) y el resto en `Ninguno`.
+4. En el `.env` de la VPS: `EMAIL_BACKEND=brevo` y `BREVO_API_KEY=xkeysib-...`. Guarda la clave en el gestor de contraseñas.
 
-La API no arranca en producción con `EMAIL_BACKEND=console` o sin clave ni proyecto. El código solo conoce la interfaz `EmailSender` (`backend/app/services/email/`): cambiar de proveedor es una clase nueva y una variable.
+La API no arranca en producción con `EMAIL_BACKEND=console` o sin `BREVO_API_KEY`. El código solo conoce la interfaz `EmailSender` (`backend/app/services/email/`): cambiar de proveedor es una clase nueva y una variable.
 
 ### Aviso de eventos de riesgo (SSA-16)
 
-Cada evento de riesgo envía un email a `ADMIN_ALERT_EMAIL` por Scaleway, con solo el id, la fecha y la fuente. Para revisarlos y marcarlos (ver [protocolo de crisis](../protocolo-crisis.md#aviso-al-administrador-ssa-16)):
+Cada evento de riesgo envía un email a `ADMIN_ALERT_EMAIL` por Brevo, con solo el id, la fecha y la fuente. Para revisarlos y marcarlos (ver [protocolo de crisis](../protocolo-crisis.md#aviso-al-administrador-ssa-16)):
 
 ```bash
 cd /home/pygmalion-api-tera-pi/tera-pi/backend
@@ -355,8 +355,8 @@ sudo journalctl -u tera-pi-purge -n 5       # "Borradas N sesiones y M tokens"
 | `POST /api/sesiones` → 403 | Tu email no está en `DEV_AUTH_ALLOWED_EMAILS` | Mayúsculas no importan; espacios y erratas sí |
 | `POST /api/sesiones` → 502 | ElevenLabs rechaza la API key o el agent id | El log muestra el código de ElevenLabs |
 | `POST /api/...` → 403 `Origen no permitido` o 415 | Falta el `Origin` o el cuerpo JSON (ADR-004, regla 2) | El frontend envía `Content-Type: application/json` y un cuerpo (`{}` si no hay datos) |
-| No llega el aviso de riesgo; en el log `sin aviso: falta ADMIN_ALERT_EMAIL` o `No se pudo enviar el aviso` | Variable vacía, o el mismo problema de Scaleway que los otros emails | El id del evento está en el log: `app.tasks.risk_events pendientes` |
-| No llegan los emails; en el log `No se pudo enviar el email` | Clave o proyecto de Scaleway, o dominio sin verificar | El código de Scaleway en el log; el estado del dominio en la consola |
+| No llega el aviso de riesgo; en el log `sin aviso: falta ADMIN_ALERT_EMAIL` o `No se pudo enviar el aviso` | Variable vacía, o el mismo problema de Brevo que los otros emails | El id del evento está en el log: `app.tasks.risk_events pendientes` |
+| No llegan los emails; en el log `No se pudo enviar el email` | `BREVO_API_KEY` inválida, remitente no verificado o dominio sin autenticar | El código HTTP de Brevo en el log; el estado del dominio en Brevo |
 | Error de CORS en la consola del navegador | El origen de la página no está en `CORS_ORIGINS` | Debe ser exactamente `http://localhost:4200` |
 | Tools → 401 en el log | `TOOLS_SHARED_SECRET` distinto en la VPS y en ElevenLabs | `deploy_agent.py --rotar-secreto-tools` |
 | Webhook → 401 en el log | `ELEVENLABS_WEBHOOK_SECRET` incorrecto | Recrear el webhook (ver `elevenlabs/README.md`) |
@@ -377,7 +377,7 @@ sudo journalctl -u tera-pi-purge -n 5       # "Borradas N sesiones y M tokens"
 - [ ] Sesión de prueba completa: tools 200, webhook 200, sesión `completed`
 - [ ] Segunda sesión: el agente recuerda la primera
 - [ ] `CONSENT_VERSION` en el `.env`
-- [ ] Dominio verificado en Scaleway TEM (SPF, DKIM, DMARC) y `EMAIL_BACKEND=scaleway` con su clave
+- [ ] Dominio `pygmalion.cloud` autenticado en Brevo (DKIM, DMARC) y `EMAIL_BACKEND=brevo` con su `BREVO_API_KEY`
 - [ ] Límite por IP de Nginx en las rutas de `/api/auth/*`
 - [ ] `tera-pi-purge.timer` activo
 - [ ] `ADMIN_ALERT_EMAIL` en el `.env` y un aviso de prueba recibido (SSA-16)

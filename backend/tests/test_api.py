@@ -132,9 +132,8 @@ def test_dev_auth_token(client, monkeypatch):
 
 def test_production_requires_dev_auth_allowlist_and_token(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
-    monkeypatch.setenv("EMAIL_BACKEND", "scaleway")
-    monkeypatch.setenv("SCALEWAY_SECRET_KEY", "scw-secret")
-    monkeypatch.setenv("SCALEWAY_PROJECT_ID", "project-id")
+    monkeypatch.setenv("EMAIL_BACKEND", "brevo")
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-secret")
     monkeypatch.setenv("FRONTEND_BASE_URL", "https://tera-pi.pygmalion.cloud")
     monkeypatch.setenv("ALLOW_DEV_AUTH", "true")
     monkeypatch.setenv("DEV_AUTH_ALLOWED_EMAILS", "")

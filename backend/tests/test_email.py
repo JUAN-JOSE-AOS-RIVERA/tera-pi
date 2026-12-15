@@ -9,61 +9,56 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.services import auth_emails
 from app.services.email import EmailError, EmailMessage
+from app.services.email.brevo import BrevoEmailSender
 from app.services.email.console import ConsoleEmailSender
-from app.services.email.scaleway import ScalewayEmailSender
 
 MESSAGE = EmailMessage(to="laura@example.com", subject="Asunto", text="Texto")
 
 
-def scaleway(handler) -> ScalewayEmailSender:
-    return ScalewayEmailSender(
-        secret_key="scw-secret",
-        project_id="project-id",
-        region="fr-par",
-        from_address="no-responder@tera-pi.pygmalion.cloud",
+def brevo(handler) -> BrevoEmailSender:
+    return BrevoEmailSender(
+        api_key="xkeysib-secret",
+        from_address="no-responder@pygmalion.cloud",
         from_name="Epictenes",
         transport=httpx.MockTransport(handler),
     )
 
 
-def test_scaleway_sends_expected_request():
+def test_brevo_sends_expected_request():
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(200, json={"emails": [{"id": "e1"}]})
+        return httpx.Response(201, json={"messageId": "<id@brevo>"})
 
-    scaleway(handler).send(MESSAGE)
+    brevo(handler).send(MESSAGE)
 
     (request,) = requests
     assert request.method == "POST"
-    assert str(request.url) == (
-        "https://api.scaleway.com/transactional-email/v1alpha1/regions/fr-par/emails"
-    )
-    assert request.headers["X-Auth-Token"] == "scw-secret"
+    assert str(request.url) == "https://api.brevo.com/v3/smtp/email"
+    assert request.headers["api-key"] == "xkeysib-secret"
     assert json.loads(request.content) == {
-        "from": {"email": "no-responder@tera-pi.pygmalion.cloud", "name": "Epictenes"},
+        "sender": {"email": "no-responder@pygmalion.cloud", "name": "Epictenes"},
         "to": [{"email": "laura@example.com"}],
         "subject": "Asunto",
-        "text": "Texto",
-        "project_id": "project-id",
+        "textContent": "Texto",
     }
 
 
-def test_scaleway_error_raises_email_error_without_details():
-    sender = scaleway(lambda request: httpx.Response(400, json={"message": "laura@example.com"}))
+def test_brevo_error_raises_email_error_without_details():
+    sender = brevo(lambda request: httpx.Response(400, json={"message": "laura@example.com"}))
     with pytest.raises(EmailError) as excinfo:
         sender.send(MESSAGE)
     assert "400" in str(excinfo.value)
     assert "laura@example.com" not in str(excinfo.value)
 
 
-def test_scaleway_network_error_raises_email_error():
+def test_brevo_network_error_raises_email_error():
     def handler(request):
         raise httpx.ConnectTimeout("timeout")
 
     with pytest.raises(EmailError):
-        scaleway(handler).send(MESSAGE)
+        brevo(handler).send(MESSAGE)
 
 
 def test_console_sender_writes_to_log(caplog):
@@ -76,7 +71,7 @@ def test_console_sender_writes_to_log(caplog):
 def test_send_quietly_logs_failure_without_address_or_link(caplog):
     class Broken:
         def send(self, message):
-            raise EmailError("Scaleway respondió 500")
+            raise EmailError("Brevo respondió 500")
 
     message = auth_emails.verification("laura@example.com", "Laura", "token-secreto")
     with caplog.at_level("WARNING"):
@@ -96,9 +91,8 @@ def production_env(monkeypatch, **overrides):
     env = {
         "ENVIRONMENT": "production",
         "ALLOW_DEV_AUTH": "false",
-        "EMAIL_BACKEND": "scaleway",
-        "SCALEWAY_SECRET_KEY": "scw-secret",
-        "SCALEWAY_PROJECT_ID": "project-id",
+        "EMAIL_BACKEND": "brevo",
+        "BREVO_API_KEY": "xkeysib-secret",
         "FRONTEND_BASE_URL": "https://tera-pi.pygmalion.cloud",
     }
     env.update(overrides)
@@ -106,17 +100,16 @@ def production_env(monkeypatch, **overrides):
         monkeypatch.setenv(key, value)
 
 
-def test_production_accepts_scaleway(monkeypatch):
+def test_production_accepts_brevo(monkeypatch):
     production_env(monkeypatch)
-    assert Settings(_env_file=None).email_backend == "scaleway"
+    assert Settings(_env_file=None).email_backend == "brevo"
 
 
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
         ({"EMAIL_BACKEND": "console"}, "EMAIL_BACKEND"),
-        ({"SCALEWAY_SECRET_KEY": ""}, "SCALEWAY_SECRET_KEY"),
-        ({"SCALEWAY_PROJECT_ID": ""}, "SCALEWAY_PROJECT_ID"),
+        ({"BREVO_API_KEY": ""}, "BREVO_API_KEY"),
         ({"FRONTEND_BASE_URL": "http://tera-pi.pygmalion.cloud"}, "FRONTEND_BASE_URL"),
         ({"ADMIN_ALERT_EMAIL": ""}, "ADMIN_ALERT_EMAIL"),
     ],

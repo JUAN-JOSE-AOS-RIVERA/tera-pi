@@ -3,7 +3,7 @@
 El resto del código solo conoce `EmailSender`: cambiar de proveedor es una clase nueva y una
 variable de entorno (EMAIL_BACKEND).
 
-- `scaleway`: Scaleway Transactional Email (servidores en París), por su API HTTP.
+- `brevo`: Brevo Transactional Email (servidores en la UE), por su API HTTP v3.
 - `console`: solo escribe el email en el log. Para desarrollo local.
 - Los tests usan un sender falso (tests/conftest.py).
 """
@@ -35,10 +35,10 @@ class EmailSender(Protocol):
 @lru_cache
 def get_email_sender() -> EmailSender:
     settings = get_settings()
-    if settings.email_backend == "scaleway":
-        from app.services.email.scaleway import ScalewayEmailSender
+    if settings.email_backend == "brevo":
+        from app.services.email.brevo import BrevoEmailSender
 
-        return ScalewayEmailSender.from_settings(settings)
+        return BrevoEmailSender.from_settings(settings)
     from app.services.email.console import ConsoleEmailSender
 
     return ConsoleEmailSender()
