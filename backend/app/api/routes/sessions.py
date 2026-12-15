@@ -1,4 +1,4 @@
-"""Sesiones de voz: inicio (WebSocket o WebRTC para móvil), historial y proxy de audio de ElevenLabs."""
+"""Sesiones de voz: inicio (WebSocket/WebRTC), historial y proxy de audio de ElevenLabs."""
 
 from datetime import datetime
 from typing import Literal

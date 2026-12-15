@@ -79,7 +79,9 @@ def untrusted_origin_or_body(
     """
     if method not in UNSAFE_METHODS:
         return None
-    is_native_mobile = origin is None and (has_bearer or (client_platform or "").lower() == "android")
+    is_native_mobile = origin is None and (
+        has_bearer or (client_platform or "").lower() == "android"
+    )
     if not is_native_mobile:
         if not origin or origin == "null" or origin not in allowed:
             return status.HTTP_403_FORBIDDEN, "Origen no permitido"
