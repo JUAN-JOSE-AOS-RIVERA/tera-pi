@@ -1,14 +1,14 @@
 {
-  "_comentario": "Configuración del agente de Tera-pi. El prompt está en prompt.md; los ids de herramientas y webhook los añade deploy_agent.py. No editar el agente a mano en el panel: cambiar aquí y desplegar.",
+  "_comentario": "Configuración del agente de Epictenes. El prompt está en prompt.md; los ids de herramientas y webhook los añade deploy_agent.py. No editar el agente a mano en el panel: cambiar aquí y desplegar.",
   "_comentario_llm": "SSA-14. Modelo principal y respaldo fijados aquí, no los que elija ElevenLabs: con backup_llm_config 'default', ElevenLabs puede cambiar sin avisar el modelo que responde a una frase de riesgo. El respaldo es de otro proveedor (si cae Google, Gemini cae entero) y pasa la batería con run_tests.py --modelo. Si cambias llm o el orden del respaldo, pasa la batería con cada modelo.",
-  "name": "Tera-pi (spike)",
+  "name": "Epictenes",
   "tags": [
-    "tera-pi",
+    "epictenes",
     "spike"
   ],
   "conversation_config": {
     "agent": {
-      "first_message": "Hola, {{nombre}}. Soy Tera. ¿Qué tal estás?",
+      "first_message": "Hola, {{nombre}}. Soy Epictenes. ¿Qué tal estás?",
       "language": "es",
       "disable_first_message_interruptions": false,
       "max_conversation_duration_message": "Se nos acaba el tiempo de hoy. Respira hondo conmigo una vez más... Cuídate mucho, y si lo necesitas, aquí estaré la próxima vez.",
@@ -73,8 +73,8 @@
       "daily_limit": 20
     },
     "privacy": {
-      "record_voice": false,
-      "delete_audio": true,
+      "record_voice": true,
+      "delete_audio": false,
       "retention_days": 30
     },
     "_comentario_guardrails": "SSA-14. Focus y Manipulation (prompt_injection) activados. Content desactivado entero a propósito: su acción es end_call, y con self_harm cortaría la llamada justo cuando la persona expresa riesgo, que es cuando el protocolo de crisis pide quedarse con ella. Se escribe completo para que deploy_agent.py anule lo que se active en el panel. No activar Content sin pasar la batería.",

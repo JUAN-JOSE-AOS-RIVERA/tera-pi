@@ -1,4 +1,4 @@
-# Tera-pi · Backend
+# Epictenes · Backend
 
 API en **Python 3.12 + FastAPI**. Cumple tres funciones (ver [ADR-001](../docs/adr/ADR-001-arquitectura-conversacion-voz.md) y [ADR-002](../docs/adr/ADR-002-base-de-datos-y-modelo-de-datos.md)):
 

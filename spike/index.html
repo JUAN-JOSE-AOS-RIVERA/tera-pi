@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tera-pi · prueba del spike</title>
+<title>Epictenes · prueba del spike</title>
 <!--
   Página mínima para el spike del ADR-001. NO es el frontend: solo sirve para comprobar el
   circuito completo (backend → signed URL → agente → server tools → webhook).
@@ -38,7 +38,7 @@
 </head>
 <body>
 <main>
-  <h1>Tera-pi · prueba del spike</h1>
+  <h1>Epictenes · prueba del spike</h1>
   <p class="note">Herramienta interna. Las sesiones son reales: quedan guardadas en la base de datos y consumen minutos de ElevenLabs.</p>
 
   <form id="form">
@@ -115,8 +115,8 @@
         dynamicVariables: dynamic_variables,
         onConnect: ({ conversationId }) => { $("status").textContent = "Conectado · " + conversationId; },
         onDisconnect: () => { $("status").textContent = "Desconectado"; setRunning(false); conversation = null; },
-        onModeChange: ({ mode }) => { $("status").textContent = mode === "speaking" ? "Tera habla…" : "Escuchando…"; },
-        onMessage: ({ message, source }) => log(message, "", source === "ai" ? "Tera" : "Tú"),
+        onModeChange: ({ mode }) => { $("status").textContent = mode === "speaking" ? "Epictenes habla…" : "Escuchando…"; },
+        onMessage: ({ message, source }) => log(message, "", source === "ai" ? "Epictenes" : "Tú"),
         onAgentToolResponse: (r) => log(JSON.stringify(r, null, 2), r.is_error ? "tool error" : "tool", "Herramienta: " + r.tool_name),
         onError: (message) => log(String(message), "error", "Error"),
       });

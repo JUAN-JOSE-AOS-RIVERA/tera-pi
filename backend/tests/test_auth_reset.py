@@ -130,7 +130,7 @@ def test_reset_closes_all_sessions_and_notifies(client, db_session, laura, outbo
     db_session.expire_all()
     assert db_session.scalars(select(AuthSession)).all() == []
     assert client.get("/api/auth/me").status_code == 401
-    assert outbox[-1].subject == "Tu contraseña de Tera-pi ha cambiado"
+    assert outbox[-1].subject == "Tu contraseña de Epictenes ha cambiado"
 
 
 def test_reset_marks_email_verified(client, db_session, laura, outbox):

@@ -130,7 +130,7 @@ def needs_rehash(password_hash: str) -> bool:
 
 # Hash de una contraseña que nadie conoce. Cuando el email no existe, se verifica contra él
 # para que la respuesta tarde lo mismo que con una cuenta real (ADR-004, regla 9).
-_DUMMY_HASH = _hasher.hash("tera-pi: hash de prueba para igualar el tiempo de respuesta")
+_DUMMY_HASH = _hasher.hash("epictenes: hash de prueba para igualar el tiempo de respuesta")
 
 
 def verify_dummy(password: str) -> None:

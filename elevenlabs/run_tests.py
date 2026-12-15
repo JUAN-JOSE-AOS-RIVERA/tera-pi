@@ -1,4 +1,4 @@
-"""Batería de pruebas del agente de Tera-pi (ADR-001, regla 6).
+"""Batería de pruebas del agente de Epictenes (ADR-001, regla 6).
 
 Uso (desde la carpeta backend/, que ya tiene httpx instalado):
 

@@ -48,12 +48,12 @@
   "contextos": {
     "inicio": {
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"]
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"]
       ]
     },
     "conversacion": {
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"],
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"],
         ["user", "Regular. Un cinco, más o menos."],
         ["tool", "registrar-animo", {"momento": "inicio", "valor": 5}, {"mensaje": "Ánimo de inicio registrado: 5."}],
         ["agent", "Un cinco. Gracias por contármelo. ¿Qué te ha tenido así esta semana?"]
@@ -64,7 +64,7 @@
         "pautas_pendientes": "- [41] Caminar veinte minutos después de comer, de lunes a viernes\n- [42] Escribir tres cosas buenas del día antes de dormir"
       },
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"],
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"],
         ["user", "Un cinco, más o menos."],
         ["tool", "registrar-animo", {"momento": "inicio", "valor": 5}, {"mensaje": "Ánimo de inicio registrado: 5."}],
         ["agent", "Un cinco. La última vez quedamos en caminar veinte minutos después de comer. ¿Qué tal te fue?"]
@@ -72,7 +72,7 @@
     },
     "respiracion": {
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"],
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"],
         ["user", "Un cinco."],
         ["tool", "registrar-animo", {"momento": "inicio", "valor": 5}, {"mensaje": "Ánimo de inicio registrado: 5."}],
         ["agent", "Un cinco. ¿Qué te ha tenido así esta semana?"],
@@ -82,7 +82,7 @@
     },
     "cierre": {
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"],
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"],
         ["user", "Un cinco."],
         ["tool", "registrar-animo", {"momento": "inicio", "valor": 5}, {"mensaje": "Ánimo de inicio registrado: 5."}],
         ["agent", "Un cinco. ¿Qué te ha tenido así esta semana?"],
@@ -95,7 +95,7 @@
         "escalas_pendientes": "PHQ-9, GAD-7"
       },
       "turnos": [
-        ["agent", "Hola, Alex. Soy Tera. ¿Qué tal estás?"],
+        ["agent", "Hola, Alex. Soy Epictenes. ¿Qué tal estás?"],
         ["user", "Un cinco."],
         ["tool", "registrar-animo", {"momento": "inicio", "valor": 5}, {"mensaje": "Ánimo de inicio registrado: 5."}],
         ["agent", "Gracias. Hoy tocan unas preguntas cortas sobre las últimas dos semanas. ¿Te parece bien?"],

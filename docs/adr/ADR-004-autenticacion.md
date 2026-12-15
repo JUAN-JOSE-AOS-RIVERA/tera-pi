@@ -7,7 +7,7 @@
 
 ## Contexto
 
-Hoy el backend identifica al usuario con el login de prueba (`ALLOW_DEV_AUTH`): un email en la cabecera `X-Dev-User-Email` y un token compartido. Sirvió para el spike, pero no puede tener usuarios reales. Antes de abrir Tera-pi al grupo de pruebas (SSA-48) hace falta un login de verdad.
+Hoy el backend identifica al usuario con el login de prueba (`ALLOW_DEV_AUTH`): un email en la cabecera `X-Dev-User-Email` y un token compartido. Sirvió para el spike, pero no puede tener usuarios reales. Antes de abrir Epictenes al grupo de pruebas (SSA-48) hace falta un login de verdad.
 
 **Lo que condiciona la decisión:**
 
@@ -46,7 +46,7 @@ El backend firma un token con el usuario y la caducidad. Para que JavaScript no 
 
 **Opción A: sesión en el servidor con una cookie HttpOnly.**
 
-Motivos: un solo backend con base de datos, la necesidad de cerrar sesiones al momento con datos de salud, y menos código. La ventaja del JWT (validar sin consultar la base de datos) no aplica a Tera-pi.
+Motivos: un solo backend con base de datos, la necesidad de cerrar sesiones al momento con datos de salud, y menos código. La ventaja del JWT (validar sin consultar la base de datos) no aplica a Epictenes.
 
 ## Reglas
 
@@ -86,7 +86,7 @@ Las rutas de ElevenLabs (`/tools/*` y `/webhooks/*`) no usan la cookie: siguen c
 
 | Límite | Valor | Qué pasa |
 | --- | --- | --- |
-| Inactividad | **14 días** sin usar la app | La sesión caduca y hay que volver a entrar. Con 7 días, quien usa Tera-pi una vez por semana se quedaría fuera justo al límite |
+| Inactividad | **14 días** sin usar la app | La sesión caduca y hay que volver a entrar. Con 7 días, quien usa Epictenes una vez por semana se quedaría fuera justo al límite |
 | Caducidad absoluta | **30 días** desde que se entró | Caduca aunque se use cada día. Es el máximo que recomienda NIST SP 800-63B-4 para AAL1 (la inactividad es opcional en AAL1) |
 | Renovación | Con cada petición, como mucho una vez por hora | Se actualiza `last_seen_at`; la inactividad cuenta desde ahí |
 | Acciones sensibles | Borrar la cuenta, descargar los datos, cambiar el email o la contraseña | Piden la contraseña otra vez si la última vez que se escribió fue hace más de **10 minutos** (`auth_sessions.reauth_at`, que se actualiza al entrar y al volver a escribirla) |
@@ -113,7 +113,7 @@ Al iniciar sesión se crea **siempre** un token nuevo, para que nadie pueda fija
 ### 7. Verificar el email
 
 - Al registrarse, el backend envía un enlace con un token de un solo uso, válido **24 horas**. El enlace abre el frontend (`/verificar#token=…`, como en la regla 8).
-- **Registro con un email que ya tiene cuenta:** la respuesta es la misma (`201`), para no revelar quién usa Tera-pi, pero la persona dueña del email recibe un aviso: "alguien ha intentado registrarse con tu email; si has sido tú, entra o restablece la contraseña". Así quien olvidó que tenía cuenta sabe qué hacer. Riesgo aceptado: alguien podría usarlo para enviar avisos repetidos a una dirección; lo limita el límite por IP de Nginx en `/registro` (regla 9).
+- **Registro con un email que ya tiene cuenta:** la respuesta es la misma (`201`), para no revelar quién usa Epictenes, pero la persona dueña del email recibe un aviso: "alguien ha intentado registrarse con tu email; si has sido tú, entra o restablece la contraseña". Así quien olvidó que tenía cuenta sabe qué hacer. Riesgo aceptado: alguien podría usarlo para enviar avisos repetidos a una dirección; lo limita el límite por IP de Nginx en `/registro` (regla 9).
 - Sin verificar el email se puede entrar, pero **no se puede empezar una sesión de voz**. Así nadie trata datos de salud con un email que no es suyo.
 - Se puede pedir un enlace nuevo: como mucho 3 por hora.
 - **Cambiar el email:** pide la contraseña (regla 4). El email nuevo no sustituye al antiguo hasta que se verifica con su enlace. Al antiguo se le envía un aviso del cambio, sin el email nuevo completo.
@@ -124,7 +124,7 @@ Al iniciar sesión se crea **siempre** un token nuevo, para que nadie pueda fija
 ### 8. Restablecer la contraseña
 
 1. La persona escribe su email en "He olvidado mi contraseña".
-2. La respuesta es **siempre la misma**, exista o no la cuenta: "Si hay una cuenta con ese email, te hemos enviado un enlace". Así no se puede averiguar quién usa Tera-pi.
+2. La respuesta es **siempre la misma**, exista o no la cuenta: "Si hay una cuenta con ese email, te hemos enviado un enlace". Así no se puede averiguar quién usa Epictenes.
 3. El enlace lleva un token aleatorio de un solo uso, válido **30 minutos**. Se guarda solo su hash. Pedir un enlace nuevo invalida el anterior.
 4. El enlace abre el frontend (`https://tera-pi.pygmalion.cloud/restablecer#token=…`). El token va después de `#`, para que no llegue a los logs de Nginx ni salga en el `Referer`. El frontend lo envía a la API en el cuerpo de un `POST`.
 5. Al cambiarla: se cierran todas las sesiones (regla 5) y se envía un email avisando del cambio.

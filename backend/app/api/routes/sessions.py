@@ -1,9 +1,9 @@
-"""Sesiones de voz: inicio (WebSocket o WebRTC para móvil) e historial del usuario."""
+"""Sesiones de voz: inicio (WebSocket/WebRTC), historial y proxy de audio de ElevenLabs."""
 
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -35,6 +35,14 @@ class SessionSummaryOut(BaseModel):
     mood_end: int | None
     summary: str | None
     risk_flag: bool
+
+
+def _load_owned_session(db: DbSession, user: CurrentUser, session_id: str) -> VoiceSession:
+    """Comprueba que la sesión pertenece al usuario autenticado (ADR-004, regla 11)."""
+    session = db.get(VoiceSession, session_id)
+    if session is None or session.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesión no encontrada")
+    return session
 
 
 @router.get("", response_model=list[SessionSummaryOut])
@@ -97,3 +105,55 @@ def start_session(
         conversation_token=conversation_token,
         dynamic_variables=variables,
     )
+
+
+@router.get("/{session_id}/audio")
+def get_session_audio(session_id: str, db: DbSession, user: CurrentUser) -> Response:
+    """Devuelve el audio de la sesión desde ElevenLabs validando propiedad del usuario."""
+    session = _load_owned_session(db, user, session_id)
+    if not session.elevenlabs_conversation_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Esta sesión no tiene audio disponible",
+        )
+
+    try:
+        audio_bytes, media_type = elevenlabs.get_conversation_audio(
+            session.elevenlabs_conversation_id
+        )
+    except elevenlabs.ElevenLabsNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="El audio de esta sesión ya no está disponible",
+        ) from exc
+    except elevenlabs.ElevenLabsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="No se pudo recuperar el audio de la sesión",
+        ) from exc
+
+    return Response(
+        content=audio_bytes,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "Accept-Ranges": "bytes",
+        },
+    )
+
+
+@router.delete("/{session_id}/audio", status_code=status.HTTP_204_NO_CONTENT)
+def delete_session_audio(session_id: str, db: DbSession, user: CurrentUser) -> Response:
+    """Borra la grabación de audio de la sesión en ElevenLabs y desvincula su referencia."""
+    session = _load_owned_session(db, user, session_id)
+    if session.elevenlabs_conversation_id:
+        try:
+            elevenlabs.delete_conversation(session.elevenlabs_conversation_id)
+        except elevenlabs.ElevenLabsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="No se pudo borrar el audio de la sesión",
+            ) from exc
+        session.elevenlabs_conversation_id = None
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
