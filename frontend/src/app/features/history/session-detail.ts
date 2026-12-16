@@ -1,9 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
+import { extractApiError } from '../../core/services/auth.service';
 import {
   GuidelineStatus,
   SanctuaryStoreService,
@@ -23,10 +24,9 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
 ];
 
 /**
- * Epictenes — Session Detail (`/history/:id` · SSA-52 & SSA-30).
- * Displays mood check-in journey, encrypted summary, editable reflection note,
- * interactive session guidelines, Stoic takeaway, and suggested meditation.
- * Strictly honors ADR-002 (no audio/transcript) and DESIGN.md (strictly no red).
+ * Epictenes — Session Detail (`/history/:id` · SSA-52, SSA-30 & SSA-61).
+ * Loads real session detail from `GET /api/sesiones/{id}` and guidelines from `GET /api/pautas`,
+ * streams real authenticated audio via `SessionAudioPlayer`, and strictly honors DESIGN.md (no red).
  */
 @Component({
   selector: 'app-session-detail-page',
@@ -40,7 +40,7 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
     SessionAudioPlayer,
   ],
   template: `
-    <section class="space-y-gutter-lg animate-surface-enter">
+    <section class="flex flex-col gap-gutter-lg animate-surface-enter">
       <!-- Top Back + Bookmark Bar -->
       <div class="flex items-center justify-between gap-gutter-sm">
         <a
@@ -73,7 +73,7 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
         <!-- Editorial Header -->
         <header class="space-y-gutter-sm">
           <div class="flex flex-wrap items-center gap-gutter-sm">
-            <app-sanctuary-badge variant="status">Completed</app-sanctuary-badge>
+            <app-sanctuary-badge variant="status">{{ statusBadgeLabel() }}</app-sanctuary-badge>
             <span class="text-label-sm text-on-surface-variant">{{ current.timestampLabel }}</span>
             <span class="text-on-surface-variant/50" aria-hidden="true">·</span>
             <app-sanctuary-text variant="mono">{{ current.durationLabel }}</app-sanctuary-text>
@@ -81,12 +81,22 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
           <app-sanctuary-text variant="display">{{ current.title }}</app-sanctuary-text>
         </header>
 
+        @if (deleteError()) {
+          <div
+            role="alert"
+            class="p-gutter-md rounded-xl bg-error-container text-on-error-container border border-error/40 text-body-md"
+          >
+            {{ deleteError() }}
+          </div>
+        }
+
         <!-- Session Audio Playback (ElevenLabs via authenticated backend proxy) -->
         <app-session-audio-player
           [sessionId]="current.id"
           [audioUrl]="audioUrl()"
           [durationSeconds]="current.durationSeconds"
           [available]="current.audioAvailable"
+          [sessionStatus]="current.status"
           [retentionDays]="current.audioRetentionDays"
           (deleteAudio)="onDeleteAudio(current.id)"
         />
@@ -102,41 +112,53 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
               </span>
               <app-sanctuary-text variant="label">Mood check-in</app-sanctuary-text>
             </div>
-            <span
-              class="px-3 py-1 rounded-full text-label-sm font-bold"
-              [class]="moodDeltaClasses()"
-            >
-              {{ moodDeltaLabel() }}
-            </span>
+            @if (hasMoodDelta()) {
+              <span
+                class="px-3 py-1 rounded-full text-label-sm font-bold"
+                [class]="moodDeltaClasses()"
+              >
+                {{ moodDeltaLabel() }}
+              </span>
+            }
           </div>
 
-          <div class="grid grid-cols-2 gap-gutter-md">
-            <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-2">
-              <div class="flex items-center justify-between text-label-sm text-on-surface-variant">
-                <span>Start</span>
-                <span class="text-mono-md text-on-surface">{{ current.moodStart }}/10</span>
+          @if (current.moodStart !== null || current.moodEnd !== null) {
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-2">
+                <div class="flex items-center justify-between text-label-sm text-on-surface-variant">
+                  <span>Start</span>
+                  <span class="text-mono-md text-on-surface">
+                    {{ current.moodStart !== null ? current.moodStart + '/10' : '—' }}
+                  </span>
+                </div>
+                <div class="h-2 rounded-full bg-surface-container-highest overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-secondary transition-all duration-300"
+                    [style.width.%]="(current.moodStart ?? 0) * 10"
+                  ></div>
+                </div>
               </div>
-              <div class="h-2 rounded-full bg-surface-container-highest overflow-hidden">
-                <div
-                  class="h-full rounded-full bg-secondary transition-all duration-300"
-                  [style.width.%]="current.moodStart * 10"
-                ></div>
-              </div>
-            </div>
 
-            <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-2">
-              <div class="flex items-center justify-between text-label-sm text-on-surface-variant">
-                <span>Close</span>
-                <span class="text-mono-md text-on-surface">{{ current.moodEnd }}/10</span>
-              </div>
-              <div class="h-2 rounded-full bg-surface-container-highest overflow-hidden">
-                <div
-                  class="h-full rounded-full bg-primary transition-all duration-300"
-                  [style.width.%]="current.moodEnd * 10"
-                ></div>
+              <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-2">
+                <div class="flex items-center justify-between text-label-sm text-on-surface-variant">
+                  <span>Close</span>
+                  <span class="text-mono-md text-on-surface">
+                    {{ current.moodEnd !== null ? current.moodEnd + '/10' : '—' }}
+                  </span>
+                </div>
+                <div class="h-2 rounded-full bg-surface-container-highest overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-primary transition-all duration-300"
+                    [style.width.%]="(current.moodEnd ?? 0) * 10"
+                  ></div>
+                </div>
               </div>
             </div>
-          </div>
+          } @else {
+            <app-sanctuary-text variant="body">
+              No numerical mood score was recorded during this session.
+            </app-sanctuary-text>
+          }
         </div>
 
         <!-- Encrypted Session Summary -->
@@ -207,29 +229,35 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
             </app-sanctuary-badge>
           </div>
 
-          <div class="space-y-gutter-sm">
-            @for (guideline of current.guidelines; track guideline.id) {
-              <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-gutter-sm">
-                <p class="text-body-md text-on-surface">{{ guideline.text }}</p>
-                <div
-                  class="flex flex-wrap items-center gap-1.5"
-                  role="group"
-                  [attr.aria-label]="'Status for guideline: ' + guideline.text"
-                >
-                  @for (opt of statuses; track opt.value) {
-                    <button
-                      type="button"
-                      [attr.aria-pressed]="guideline.status === opt.value"
-                      (click)="store.setGuidelineStatus(current.id, guideline.id, opt.value)"
-                      [class]="statusPillClasses(guideline.status === opt.value, opt.value)"
-                    >
-                      {{ opt.label }}
-                    </button>
-                  }
+          @if (current.guidelines.length === 0) {
+            <app-sanctuary-text variant="body">
+              No daily guidelines were recorded for this session.
+            </app-sanctuary-text>
+          } @else {
+            <div class="space-y-gutter-sm">
+              @for (guideline of current.guidelines; track guideline.id) {
+                <div class="p-gutter-sm rounded-md bg-surface-container-low space-y-gutter-sm">
+                  <p class="text-body-md text-on-surface">{{ guideline.text }}</p>
+                  <div
+                    class="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    [attr.aria-label]="'Status for guideline: ' + guideline.text"
+                  >
+                    @for (opt of statuses; track opt.value) {
+                      <button
+                        type="button"
+                        [attr.aria-pressed]="guideline.status === opt.value"
+                        (click)="store.setGuidelineStatus(current.id, guideline.id, opt.value)"
+                        [class]="statusPillClasses(guideline.status === opt.value, opt.value)"
+                      >
+                        {{ opt.label }}
+                      </button>
+                    }
+                  </div>
                 </div>
-              </div>
-            }
-          </div>
+              }
+            </div>
+          }
         </div>
 
         <!-- Grounding Takeaway -->
@@ -267,6 +295,15 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
             </app-sanctuary-text>
           </div>
         }
+      } @else if (loadingDetail()) {
+        <div
+          class="p-gutter-lg rounded-xl bg-surface-container border border-outline-variant/40 text-center space-y-gutter-xs"
+        >
+          <app-sanctuary-text variant="headline">Loading session…</app-sanctuary-text>
+          <app-sanctuary-text variant="body">
+            Retrieving your encrypted reflection and session recording status.
+          </app-sanctuary-text>
+        </div>
       } @else {
         <!-- Graceful Not-Found State -->
         <div
@@ -294,18 +331,54 @@ export class SessionDetailPage {
     { initialValue: this.route.snapshot.paramMap.get('id') ?? '' },
   );
 
+  protected readonly loadingDetail = signal<boolean>(false);
+  protected readonly deleteError = signal<string>('');
   protected readonly session = computed(() => this.store.getSessionById(this.sessionId()));
   protected readonly audioUrl = computed(() => {
     const current = this.session();
-    return current ? `${this.api.baseUrl}/api/sesiones/${current.id}/audio` : '';
+    return current ? `${this.api.baseUrl}/api/sesiones/${encodeURIComponent(current.id)}/audio` : '';
   });
   protected readonly statuses = GUIDELINE_STATUSES;
   protected readonly editingNote = signal<boolean>(false);
   protected draftNote = '';
 
+  constructor() {
+    effect(() => {
+      const id = this.sessionId();
+      if (!id) {
+        return;
+      }
+      this.loadingDetail.set(true);
+      this.deleteError.set('');
+      this.store.loadSessionDetail(id).subscribe({
+        next: () => this.loadingDetail.set(false),
+        error: () => this.loadingDetail.set(false),
+      });
+    });
+  }
+
+  protected readonly statusBadgeLabel = computed(() => {
+    const status = this.session()?.status;
+    if (status === 'created') {
+      return 'In progress';
+    }
+    if (status === 'abandoned') {
+      return 'Brief check-in';
+    }
+    return 'Completed';
+  });
+
+  protected readonly hasMoodDelta = computed(() => {
+    const current = this.session();
+    return Boolean(current && current.moodStart !== null && current.moodEnd !== null);
+  });
+
   protected readonly moodDelta = computed(() => {
     const current = this.session();
-    return current ? current.moodEnd - current.moodStart : 0;
+    if (!current || current.moodStart === null || current.moodEnd === null) {
+      return 0;
+    }
+    return current.moodEnd - current.moodStart;
   });
 
   protected readonly moodDeltaLabel = computed(() => {
@@ -359,10 +432,12 @@ export class SessionDetailPage {
   }
 
   protected onDeleteAudio(sessionId: string): void {
-    this.store.deleteSessionAudio(sessionId);
-    this.api.delete(`/api/sesiones/${sessionId}/audio`).subscribe({
-      error: () => {
-        // Local state already updated for preview sessions without a live ElevenLabs ID.
+    this.deleteError.set('');
+    this.store.deleteSessionAudio(sessionId).subscribe({
+      error: (err: unknown) => {
+        this.deleteError.set(
+          extractApiError(err, 'Could not remove the session recording right now.'),
+        );
       },
     });
   }

@@ -226,6 +226,13 @@ def test_progress_sessions_guidelines_and_meditations(client, db_session, outbox
     assert sessions_res.status_code == 200
     assert len(sessions_res.json()) == 1
     assert "separar lo que depende" in sessions_res.json()[0]["summary"]
+    assert sessions_res.json()[0]["audio_available"] is False
+    assert sessions_res.json()[0]["elevenlabs_conversation_id"] is None
+
+    detail_res = client.get(f"/api/sesiones/{s1.id}", headers=auth)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["id"] == s1.id
+    assert detail_res.json()["audio_available"] is False
 
     guidelines_res = client.get("/api/pautas?status=pending", headers=auth)
     assert guidelines_res.status_code == 200
@@ -248,6 +255,78 @@ def test_progress_sessions_guidelines_and_meditations(client, db_session, outbox
     meds_res = client.get("/api/meditaciones?mood=4", headers=auth)
     assert meds_res.status_code == 200
     assert meds_res.json()[0]["youtube_id"] == "abc123XYZ"
+
+
+def test_link_session_conversation_verifies_ownership_and_exposes_audio(
+    client, db_session, outbox, monkeypatch
+):
+    token = _verified_user_and_token(client, outbox, email="sofia@example.com")
+    auth = {"Authorization": f"Bearer {token}"}
+    user = db_session.scalar(select(User).where(User.email == "sofia@example.com"))
+
+    session = VoiceSession(user_id=user.id)
+    db_session.add(session)
+    db_session.commit()
+
+    # Mismatched session_id in ElevenLabs conversation metadata must be rejected (403).
+    monkeypatch.setattr(
+        elevenlabs,
+        "get_conversation",
+        lambda _cid: {
+            "conversation_id": "conv_wrong",
+            "status": "done",
+            "conversation_initiation_client_data": {
+                "dynamic_variables": {"session_id": "other-session-id"},
+            },
+        },
+    )
+    bad_link = client.post(
+        f"/api/sesiones/{session.id}/conversacion",
+        json={"conversation_id": "conv_wrong"},
+        headers=auth,
+    )
+    assert bad_link.status_code == 403
+
+    # Matching session_id links conversation_id, sets audio_available=True, and finalizes summary.
+    monkeypatch.setattr(
+        elevenlabs,
+        "get_conversation",
+        lambda _cid: {
+            "conversation_id": "conv_sofia_1",
+            "status": "done",
+            "conversation_initiation_client_data": {
+                "dynamic_variables": {"session_id": session.id},
+            },
+            "analysis": {
+                "transcript_summary": "Conversación pausada sobre descanso nocturno.",
+                "data_collection_results": {
+                    "animo_inicial": {"value": 5},
+                    "animo_final": {"value": 8},
+                },
+            },
+        },
+    )
+    ok_link = client.post(
+        f"/api/sesiones/{session.id}/conversacion",
+        json={"conversation_id": "conv_sofia_1"},
+        headers=auth,
+    )
+    assert ok_link.status_code == 200
+    linked = ok_link.json()
+    assert linked["audio_available"] is True
+    assert linked["elevenlabs_conversation_id"] == "conv_sofia_1"
+    assert linked["status"] == "completed"
+    assert linked["mood_start"] == 5
+    assert linked["mood_end"] == 8
+    assert "descanso nocturno" in linked["summary"]
+
+    # Another user cannot view Sofia's session detail.
+    other_token = _verified_user_and_token(client, outbox, email="pedro@example.com")
+    other_get = client.get(
+        f"/api/sesiones/{session.id}",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert other_get.status_code == 404
 
 
 # --- GDPR export and account deletion ----------------------------------------

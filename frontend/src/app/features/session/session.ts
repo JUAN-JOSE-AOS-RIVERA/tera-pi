@@ -7,6 +7,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AudioStateService } from '../../core/services/audio-state.service';
 import { AuthService, extractApiError } from '../../core/services/auth.service';
 import { PreferencesService } from '../../core/services/preferences.service';
+import { SanctuaryStoreService } from '../../core/services/sanctuary-store.service';
 import { ThemeService } from '../../core/services/theme.service';
 import {
   type ActiveVoiceConversation,
@@ -155,6 +156,7 @@ export class SessionPage implements OnDestroy {
   protected readonly audio = inject(AudioStateService);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly store = inject(SanctuaryStoreService);
   private readonly voiceGateway = inject(VOICE_SESSION_GATEWAY);
 
   protected readonly phase = signal<SessionPhase>('ready');
@@ -168,6 +170,8 @@ export class SessionPage implements OnDestroy {
   private readonly conversation = signal<ActiveVoiceConversation | null>(null);
   private timerId: ReturnType<typeof setInterval> | null = null;
   private connectionAttempt = 0;
+  private activeSessionId = '';
+  private activeConversationId = '';
 
   constructor() {
     effect(() => {
@@ -230,6 +234,8 @@ export class SessionPage implements OnDestroy {
   protected stopSession(): void {
     this.connectionAttempt += 1;
     const active = this.conversation();
+    const sessionId = this.activeSessionId;
+    const conversationId = this.activeConversationId || active?.getId() || '';
     this.conversation.set(null);
     this.clearTimer();
     this.liveCaption.set(null);
@@ -237,7 +243,14 @@ export class SessionPage implements OnDestroy {
     this.phase.set(this.elapsedSeconds() > 0 ? 'paused' : 'ready');
 
     if (active) {
-      void active.endSession().catch(() => undefined);
+      void active
+        .endSession()
+        .catch(() => undefined)
+        .finally(() => {
+          this.syncSessionRecord(sessionId, conversationId);
+        });
+    } else {
+      this.syncSessionRecord(sessionId, conversationId);
     }
   }
 
@@ -266,12 +279,29 @@ export class SessionPage implements OnDestroy {
   ngOnDestroy(): void {
     this.connectionAttempt += 1;
     const active = this.conversation();
+    const sessionId = this.activeSessionId;
+    const conversationId = this.activeConversationId || active?.getId() || '';
     this.conversation.set(null);
     this.clearTimer();
     this.liveCaption.set(null);
 
     if (active) {
-      void active.endSession().catch(() => undefined);
+      void active
+        .endSession()
+        .catch(() => undefined)
+        .finally(() => {
+          this.syncSessionRecord(sessionId, conversationId);
+        });
+    }
+  }
+
+  private syncSessionRecord(sessionId: string, conversationId: string): void {
+    if (sessionId && conversationId) {
+      this.store.linkConversation(sessionId, conversationId).subscribe(() => {
+        this.store.refreshAll().subscribe();
+      });
+    } else if (sessionId) {
+      this.store.refreshAll().subscribe();
     }
   }
 
@@ -302,6 +332,8 @@ export class SessionPage implements OnDestroy {
           'Could not establish a voice link right now. Take a breath and try again in a moment.',
         );
       }
+      this.activeSessionId = sessionData.session_id;
+      this.activeConversationId = '';
 
       // 3. Open the live voice conversation via `@elevenlabs/client`.
       let disconnectedDuringStartup = false;
@@ -311,6 +343,13 @@ export class SessionPage implements OnDestroy {
         stripAudioTags: true,
         onConversationCreated: (created) => {
           created.setVolume({ volume: this.audio.effectiveVolume() });
+        },
+        onConnect: ({ conversationId }) => {
+          if (attemptId !== this.connectionAttempt) {
+            return;
+          }
+          this.activeConversationId = conversationId;
+          this.store.linkConversation(sessionData.session_id, conversationId).subscribe();
         },
         onModeChange: ({ mode }) => {
           if (attemptId === this.connectionAttempt) {
@@ -364,6 +403,9 @@ export class SessionPage implements OnDestroy {
         return;
       }
 
+      if (!this.activeConversationId) {
+        this.activeConversationId = conv.getId();
+      }
       conv.setVolume({ volume: this.audio.effectiveVolume() });
       this.conversation.set(conv);
       this.elapsedSeconds.set(0);
@@ -388,11 +430,15 @@ export class SessionPage implements OnDestroy {
 
   private handleRemoteDisconnect(details?: DisconnectionDetails): void {
     this.connectionAttempt += 1;
+    const active = this.conversation();
+    const sessionId = this.activeSessionId;
+    const conversationId = this.activeConversationId || active?.getId() || '';
     this.clearTimer();
     this.conversation.set(null);
     this.liveCaption.set(null);
     this.agentMode.set('listening');
     this.phase.set(this.elapsedSeconds() > 0 ? 'paused' : 'ready');
+    this.syncSessionRecord(sessionId, conversationId);
 
     if (details?.reason === 'error') {
       this.errorBanner.set({

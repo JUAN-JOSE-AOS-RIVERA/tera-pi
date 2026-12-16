@@ -1,19 +1,18 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SanctuaryStoreService, SessionRecord } from '../../core/services/sanctuary-store.service';
-import { SanctuaryBadge, SanctuaryText } from '../../shared/ui';
+import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui';
 
 type HistoryFilter = 'all' | 'saved' | 'week';
 
 /**
- * Epictenes — Session History (Stitch: Session History · SSA-52).
- * Each session card links to its full Session Detail screen (`/history/:id`).
- * Displays encrypted summaries and reflection notes only (no full transcripts/audio per ADR-002).
+ * Epictenes — Session History (Stitch: Session History · SSA-52 & SSA-61).
+ * Loads real authenticated sessions from `GET /api/sesiones` and guidelines from `GET /api/pautas`.
  */
 @Component({
   selector: 'app-history-page',
   standalone: true,
-  imports: [RouterLink, SanctuaryBadge, SanctuaryText],
+  imports: [RouterLink, SanctuaryBadge, SanctuaryButton, SanctuaryText],
   template: `
     <section class="space-y-gutter-lg animate-surface-enter">
       <header class="flex items-center justify-between gap-gutter-sm">
@@ -41,14 +40,47 @@ type HistoryFilter = 'all' | 'saved' | 'week';
         }
       </div>
 
-      @if (filteredSessions().length === 0) {
+      @if (store.loadError()) {
+        <div
+          role="alert"
+          class="p-gutter-md rounded-xl bg-error-container text-on-error-container border border-error/40 flex flex-wrap items-center justify-between gap-gutter-sm"
+        >
+          <span class="text-body-md">{{ store.loadError() }}</span>
+          <app-sanctuary-button variant="secondary" (pressed)="reload()">
+            Retry
+          </app-sanctuary-button>
+        </div>
+      }
+
+      @if (store.loading() && !store.loaded()) {
         <div
           class="p-gutter-lg rounded-xl bg-surface-container border border-outline-variant/40 space-y-gutter-xs"
         >
-          <app-sanctuary-text variant="title">No sessions in this view</app-sanctuary-text>
+          <app-sanctuary-text variant="title">Loading your reflections…</app-sanctuary-text>
           <app-sanctuary-text variant="body">
-            Bookmark a session to keep its reflection handy under Saved.
+            Gathering your past voice sessions and guidelines.
           </app-sanctuary-text>
+        </div>
+      } @else if (filteredSessions().length === 0) {
+        <div
+          class="p-gutter-lg rounded-xl bg-surface-container border border-outline-variant/40 space-y-gutter-sm"
+        >
+          @if (filter() === 'all') {
+            <app-sanctuary-text variant="title">No past sessions yet</app-sanctuary-text>
+            <app-sanctuary-text variant="body">
+              Start a handsfree voice check-in whenever you want a quiet moment to reflect.
+            </app-sanctuary-text>
+            <div class="pt-gutter-xs">
+              <app-sanctuary-button variant="primary" icon="mic" routerLink="/session">
+                Start session
+              </app-sanctuary-button>
+            </div>
+          } @else {
+            <app-sanctuary-text variant="title">No sessions in this view</app-sanctuary-text>
+            <app-sanctuary-text variant="body">
+              Bookmark a session to keep its reflection handy under Saved.
+            </app-sanctuary-text>
+          }
         </div>
       } @else {
         <div class="space-y-gutter-md">
@@ -102,8 +134,7 @@ type HistoryFilter = 'all' | 'saved' | 'week';
 
                 <div class="flex items-center justify-between pt-1 text-label-sm">
                   <span class="text-on-surface-variant">
-                    Mood {{ session.moodStart }} -> {{ session.moodEnd }} ·
-                    {{ session.guidelines.length }} guidelines
+                    {{ formatMetaLabel(session) }}
                   </span>
                   <span class="inline-flex items-center gap-0.5 text-primary font-bold">
                     <span>View detail</span>
@@ -120,7 +151,7 @@ type HistoryFilter = 'all' | 'saved' | 'week';
     </section>
   `,
 })
-export class HistoryPage {
+export class HistoryPage implements OnInit {
   protected readonly store = inject(SanctuaryStoreService);
   protected readonly filter = signal<HistoryFilter>('all');
 
@@ -141,4 +172,26 @@ export class HistoryPage {
     }
     return list;
   });
+
+  ngOnInit(): void {
+    this.reload();
+  }
+
+  protected reload(): void {
+    this.store.refreshAll().subscribe();
+  }
+
+  protected formatMetaLabel(session: SessionRecord): string {
+    const guidelinesLabel = `${session.guidelines.length} ${session.guidelines.length === 1 ? 'guideline' : 'guidelines'}`;
+    if (session.moodStart !== null && session.moodEnd !== null) {
+      return `Mood ${session.moodStart} -> ${session.moodEnd} · ${guidelinesLabel}`;
+    }
+    if (session.moodStart !== null) {
+      return `Mood ${session.moodStart}/10 · ${guidelinesLabel}`;
+    }
+    if (session.audioAvailable) {
+      return `Audio available · ${guidelinesLabel}`;
+    }
+    return guidelinesLabel;
+  }
 }

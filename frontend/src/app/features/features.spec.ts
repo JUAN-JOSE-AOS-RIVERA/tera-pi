@@ -11,6 +11,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { firstValueFrom, isObservable, of } from 'rxjs';
+import { vi } from 'vitest';
 import { authGuard } from '../core/guards/auth.guard';
 import { AuthService } from '../core/services/auth.service';
 import { PreferencesService } from '../core/services/preferences.service';
@@ -22,20 +23,52 @@ import { HomePage } from './home/home';
 import { AccountPage } from './settings/account';
 import { ConfigurationPage } from './settings/configuration';
 
-describe('Epictenes Stitch Screens', () => {
+describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it('cycles Daily Grounding prompts on Home Dashboard without nested buttons in links', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads real weekly stats and cycles Daily Grounding prompts on Home Dashboard without nested buttons in links', async () => {
     await TestBed.configureTestingModule({
       imports: [HomePage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(HomePage);
     const store = TestBed.inject(SanctuaryStoreService);
+    const httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
+
+    const nowIso = new Date().toISOString();
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones')).flush([
+      {
+        id: 'real-sess-1',
+        status: 'completed',
+        started_at: nowIso,
+        ended_at: nowIso,
+        mood_start: 5,
+        mood_end: 8,
+        summary: 'Calm reflection after work.',
+        risk_flag: false,
+        audio_available: true,
+      },
+    ]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/progreso')).flush({
+      mood_history: [],
+      scale_results: [],
+      due_scales: [],
+      professional_help_recommended: false,
+      total_completed_sessions: 1,
+      pending_guidelines_count: 0,
+    });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('1 sessions');
 
     const firstPrompt = store.currentGroundingPrompt();
     const nextBtn = (fixture.nativeElement as HTMLElement).querySelector(
@@ -46,35 +79,79 @@ describe('Epictenes Stitch Screens', () => {
 
     expect(store.currentGroundingPrompt()).not.toBe(firstPrompt);
     expect((fixture.nativeElement as HTMLElement).querySelector('a button')).toBeNull();
+    httpMock.verify();
   });
 
-  it('filters saved sessions and persists reflection notes on Session History', async () => {
+  it('fetches real sessions on Session History, filters saved bookmarks, and persists reflection notes', async () => {
     await TestBed.configureTestingModule({
       imports: [HistoryPage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(HistoryPage);
+    const httpMock = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(SanctuaryStoreService);
     fixture.detectChanges();
 
-    const tabs = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('button[role="tab"]'),
-    ) as HTMLButtonElement[];
+    const nowIso = new Date().toISOString();
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones')).flush([
+      {
+        id: 'real-1',
+        status: 'completed',
+        started_at: nowIso,
+        ended_at: nowIso,
+        mood_start: 4,
+        mood_end: 7,
+        summary: 'Real encrypted summary from FastAPI.',
+        risk_flag: false,
+        audio_available: true,
+      },
+      {
+        id: 'real-2',
+        status: 'created',
+        started_at: nowIso,
+        ended_at: null,
+        mood_start: null,
+        mood_end: null,
+        summary: null,
+        risk_flag: false,
+        audio_available: false,
+      },
+    ]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/progreso')).flush({
+      mood_history: [],
+      scale_results: [],
+      due_scales: [],
+      professional_help_recommended: false,
+      total_completed_sessions: 1,
+      pending_guidelines_count: 0,
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Real encrypted summary from FastAPI.');
+    expect(el.textContent).not.toContain('Letting go of what I cannot control');
+    expect(el.querySelectorAll('article').length).toBe(2);
+
+    store.toggleSaved('real-1');
+    store.updateReflectionNote('real-1', 'Persisted reflection note');
+    TestBed.flushEffects();
+
+    const tabs = Array.from(el.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
     const savedTab = tabs.find((t) => t.textContent?.trim() === 'Saved');
     savedTab?.click();
     fixture.detectChanges();
 
-    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('article');
-    expect(cards.length).toBe(2);
-
-    const store = TestBed.inject(SanctuaryStoreService);
-    store.updateReflectionNote('sess-1', 'Persisted reflection note');
-    TestBed.flushEffects();
-    expect(localStorage.getItem('epictenes.sanctuary.v3')).toContain('Persisted reflection note');
+    expect(el.querySelectorAll('article').length).toBe(1);
+    expect(localStorage.getItem('epictenes.session_annotations.v1')).toContain(
+      'Persisted reflection note',
+    );
+    httpMock.verify();
   });
 
-  it('renders Session Detail with mood check-in, guidelines, and persisted status updates', async () => {
-    const paramMap = convertToParamMap({ id: 'sess-1' });
+  it('renders Session Detail from backend API, patches guideline status, and shows calm audio error instead of silent fake timer', async () => {
+    const paramMap = convertToParamMap({ id: 'real-sess-42' });
     await TestBed.configureTestingModule({
       imports: [SessionDetailPage],
       providers: [
@@ -92,20 +169,47 @@ describe('Epictenes Stitch Screens', () => {
     }).compileComponents();
 
     const fixture = TestBed.createComponent(SessionDetailPage);
+    const httpMock = TestBed.inject(HttpTestingController);
     const store = TestBed.inject(SanctuaryStoreService);
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Letting go of what I cannot control');
+    const startIso = '2026-12-16T08:00:00Z';
+    const endIso = '2026-12-16T08:12:00Z';
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones/real-sess-42')).flush({
+      id: 'real-sess-42',
+      status: 'completed',
+      started_at: startIso,
+      ended_at: endIso,
+      mood_start: 4,
+      mood_end: 7,
+      summary: 'Focused on separating personal effort from external outcomes.',
+      risk_flag: false,
+      audio_available: true,
+      elevenlabs_conversation_id: 'conv_real_42',
+    });
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([
+      {
+        id: 101,
+        session_id: 'real-sess-42',
+        text: 'Step away from screens for five quiet minutes after lunch.',
+        status: 'pending',
+        created_at: startIso,
+        updated_at: startIso,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent ?? '';
+    expect(text).toContain('Focused on separating personal effort from external outcomes.');
     expect(text).toContain('Session recording');
     expect(text).toContain('ElevenLabs · 30d retention');
     expect(text).toContain('+3 calmer');
     expect(text).toContain('Encrypted summary');
     expect(text).toContain('Guidelines for the next days');
-    expect(text).toContain('Calm exhale for morning transitions');
 
     // Speed toggle cycles 1x -> 1.25x
-    const speedBtn = (fixture.nativeElement as HTMLElement).querySelector(
+    const speedBtn = el.querySelector(
       'button[aria-label="Change playback speed"]',
     ) as HTMLButtonElement;
     expect(speedBtn.textContent?.trim()).toBe('1x');
@@ -113,11 +217,48 @@ describe('Epictenes Stitch Screens', () => {
     fixture.detectChanges();
     expect(speedBtn.textContent?.trim()).toBe('1.25x');
 
-    store.setGuidelineStatus('sess-1', 'g-3', 'done');
-    TestBed.flushEffects();
-    const updated = store.getSessionById('sess-1')?.guidelines.find((g) => g.id === 'g-3');
+    // Clicking Play fetches authenticated audio with credentials; on 404 it shows a calm warm-amber message and NEVER runs a silent fake timer.
+    const playBtn = el.querySelector(
+      'button[aria-label="Play session recording"]',
+    ) as HTMLButtonElement;
+    playBtn.click();
+    fixture.detectChanges();
+
+    const audioReq = httpMock.expectOne(
+      (r) => r.url.endsWith('/api/sesiones/real-sess-42/audio') && r.method === 'GET',
+    );
+    expect(audioReq.request.withCredentials).toBe(true);
+    audioReq.flush(new Blob([]), { status: 404, statusText: 'Not Found' });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[role="alert"]')).toBeTruthy();
+    });
+
+    const audioAlert = el.querySelector('[role="alert"]') as HTMLElement;
+    expect(audioAlert.textContent).toContain('still being prepared by ElevenLabs');
+    expect(audioAlert.className).toContain('bg-error-container');
+    expect(audioAlert.className).not.toContain('red');
+    expect(el.textContent).not.toContain('Preview playback active');
+
+    // Updating guideline status calls PATCH /api/pautas/{id}
+    store.setGuidelineStatus('real-sess-42', '101', 'done');
+    const patchReq = httpMock.expectOne(
+      (r) => r.url.endsWith('/api/pautas/101') && r.method === 'PATCH',
+    );
+    expect(patchReq.request.body).toEqual({ status: 'done' });
+    patchReq.flush({
+      id: 101,
+      session_id: 'real-sess-42',
+      text: 'Step away from screens for five quiet minutes after lunch.',
+      status: 'done',
+      created_at: startIso,
+      updated_at: endIso,
+    });
+
+    const updated = store.getSessionById('real-sess-42')?.guidelines.find((g) => g.id === '101');
     expect(updated?.status).toBe('done');
-    expect(localStorage.getItem('epictenes.sanctuary.v3')).toContain('"id":"g-3"');
+    httpMock.verify();
   });
 
   it('redirects signed-out users to /login via authGuard', async () => {
@@ -193,7 +334,7 @@ describe('Epictenes Stitch Screens', () => {
   it('opens warm-amber Account deletion dialog without red classes', async () => {
     await TestBed.configureTestingModule({
       imports: [AccountPage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(AccountPage);

@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SanctuaryStoreService } from '../../core/services/sanctuary-store.service';
 import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui';
@@ -68,8 +68,10 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
               spa
             </span>
           </div>
-          <div class="text-title-md text-on-surface">3 days</div>
-          <app-sanctuary-text variant="label-sm">Morning &amp; evening</app-sanctuary-text>
+          <div class="text-title-md text-on-surface">
+            {{ store.quietStreakDays() }} {{ store.quietStreakDays() === 1 ? 'day' : 'days' }}
+          </div>
+          <app-sanctuary-text variant="label-sm">Active check-in days</app-sanctuary-text>
         </div>
       </div>
 
@@ -121,8 +123,12 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
     </section>
   `,
 })
-export class HomePage {
+export class HomePage implements OnInit {
   protected readonly store = inject(SanctuaryStoreService);
+
+  ngOnInit(): void {
+    this.store.ensureLoaded();
+  }
 
   protected readonly sanctuaryMoment = computed(() => {
     const now = new Date();
