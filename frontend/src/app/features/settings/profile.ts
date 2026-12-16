@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PreferencesService } from '../../core/services/preferences.service';
@@ -94,7 +94,9 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
               self_improvement
             </span>
           </div>
-          <div class="text-title-md text-on-surface">{{ store.sessions().length }} sessions</div>
+          <div class="text-title-md text-on-surface">
+            {{ store.completedSessionsCount() }} sessions
+          </div>
           <app-sanctuary-text variant="mono">{{ store.totalDurationLabel() }}</app-sanctuary-text>
         </div>
 
@@ -204,12 +206,16 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
     </section>
   `,
 })
-export class ProfilePage {
+export class ProfilePage implements OnInit {
   protected readonly store = inject(SanctuaryStoreService);
   protected readonly prefs = inject(PreferencesService);
 
   protected readonly editingIntention = signal<boolean>(false);
   protected draftIntention = '';
+
+  ngOnInit(): void {
+    this.store.ensureLoaded();
+  }
 
   protected startRefine(): void {
     this.draftIntention = this.store.profile().personalIntention;

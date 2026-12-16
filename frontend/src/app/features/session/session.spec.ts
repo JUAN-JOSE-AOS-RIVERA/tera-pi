@@ -211,11 +211,40 @@ describe('Voice Session (/session) · SSA-60', () => {
       'me alegra escucharte',
     );
 
-    // Stopping the session ends the ElevenLabs conversation cleanly.
+    // Stopping the session ends the ElevenLabs conversation cleanly and syncs conversation_id.
     const stopBtn = el.querySelector('button[data-component-variant="secondary"]') as HTMLButtonElement;
     stopBtn.click();
     fixture.detectChanges();
     expect(rig.endSessionCalls).toBe(1);
+
+    await vi.waitFor(() => {
+      const linkReq = httpMock.expectOne((r) =>
+        r.url.endsWith('/api/sesiones/sess-live-1/conversacion'),
+      );
+      expect(linkReq.request.body).toEqual({ conversation_id: 'conv_test_123' });
+      linkReq.flush({
+        id: 'sess-live-1',
+        status: 'completed',
+        started_at: '2026-12-16T10:00:00Z',
+        ended_at: '2026-12-16T10:05:00Z',
+        mood_start: 5,
+        mood_end: 8,
+        summary: 'Synced summary.',
+        risk_flag: false,
+        audio_available: true,
+        elevenlabs_conversation_id: 'conv_test_123',
+      });
+    });
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones') && r.method === 'GET').flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/progreso')).flush({
+      mood_history: [],
+      scale_results: [],
+      due_scales: [],
+      professional_help_recommended: false,
+      total_completed_sessions: 1,
+      pending_guidelines_count: 0,
+    });
     httpMock.verify();
   });
 
@@ -260,6 +289,25 @@ describe('Voice Session (/session) · SSA-60', () => {
 
     fixture.destroy();
     expect(rig.endSessionCalls).toBe(1);
+
+    await vi.waitFor(() => {
+      httpMock
+        .expectOne((r) => r.url.endsWith('/api/sesiones/sess-destroy-1/conversacion'))
+        .flush(
+          { detail: 'Not ready' },
+          { status: 404, statusText: 'Not Found' },
+        );
+    });
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones') && r.method === 'GET').flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+    httpMock.expectOne((r) => r.url.endsWith('/api/progreso')).flush({
+      mood_history: [],
+      scale_results: [],
+      due_scales: [],
+      professional_help_recommended: false,
+      total_completed_sessions: 0,
+      pending_guidelines_count: 0,
+    });
     httpMock.verify();
   });
 

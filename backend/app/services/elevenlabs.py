@@ -5,6 +5,8 @@ para abrir la conversación con el agente privado, y escucha el audio de sesione
 a través del proxy autenticado del backend.
 """
 
+from typing import Any
+
 import httpx
 
 from app.core.config import get_settings
@@ -55,6 +57,29 @@ def get_conversation_token() -> str:
     if not token:
         raise ElevenLabsError("La respuesta de ElevenLabs no incluye token")
     return token
+
+
+def get_conversation(conversation_id: str) -> dict[str, Any]:
+    """Obtiene los metadatos y el análisis de una conversación en ElevenLabs."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{settings.elevenlabs_api_base}/v1/convai/conversations/{conversation_id}",
+            headers={"xi-api-key": settings.elevenlabs_api_key.get_secret_value()},
+            timeout=15.0,
+        )
+        if response.status_code == 404:
+            raise ElevenLabsNotFoundError("Conversación no encontrada en ElevenLabs")
+        response.raise_for_status()
+    except ElevenLabsNotFoundError:
+        raise
+    except httpx.HTTPError as exc:
+        raise ElevenLabsError(
+            f"No se pudo consultar la conversación en ElevenLabs: {exc}"
+        ) from exc
+
+    data = response.json()
+    return data if isinstance(data, dict) else {}
 
 
 def get_conversation_audio(conversation_id: str) -> tuple[bytes, str]:
