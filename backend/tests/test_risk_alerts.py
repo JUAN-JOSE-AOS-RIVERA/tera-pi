@@ -132,7 +132,7 @@ class BrokenSender:
         raise self.exc
 
 
-@pytest.mark.parametrize("exc", [EmailError("Scaleway respondió 500"), RuntimeError("boom")])
+@pytest.mark.parametrize("exc", [EmailError("Brevo respondió 500"), RuntimeError("boom")])
 def test_failed_alert_does_not_change_the_tool_response(
     client, db_session, voice_session, caplog, exc
 ):

@@ -1,4 +1,4 @@
-# Entorno de desarrollo local de Tera-pi
+# Entorno de desarrollo local de Epictenes
 # Base de datos: mismo motor que en producción (Percona Server 8.4, ver ADR-002)
 
 services:

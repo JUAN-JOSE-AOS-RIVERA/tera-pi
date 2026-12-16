@@ -214,3 +214,11 @@ Al empezar una sesión, el backend construye las variables dinámicas a partir d
 - [x] ADR sobre autenticación de usuarios (sesión con cookie o JWT): [ADR-004](ADR-004-autenticacion.md), sesión en el servidor con cookie HttpOnly.
 - [ ] Política de retención: cuánto tiempo se guardan las sesiones de usuarios inactivos.
 - [ ] Configurar las copias remotas de CloudPanel antes de tener datos reales.
+
+## Enmienda (8 dic 2026): Audio de sesión desde ElevenLabs
+
+Para permitir volver a escuchar una sesión pasada en la vista de detalle (`/history/:id`), se activa la grabación temporal en ElevenLabs (`record_voice: true`, `delete_audio: false`, `retention_days: 30` en `elevenlabs/agent.json`), manteniendo MySQL libre de audio y transcripciones completas:
+
+- **Proxy autenticado:** `GET /api/sesiones/{session_id}/audio` comprueba la sesión (`ADR-004`) y que `voice_sessions.user_id` coincide con el usuario (si no, `404`), descarga el audio con `ELEVENLABS_API_KEY` en el servidor y lo entrega con `Cache-Control: private, no-store`.
+- **Borrado bajo demanda:** `DELETE /api/sesiones/{session_id}/audio` borra la conversación y su audio en ElevenLabs y limpia `elevenlabs_conversation_id`.
+- **Cumplimiento RGPD:** Debe quedar reflejado en la política de privacidad (`SSA-42`), el consentimiento de datos de salud (`SSA-23`) y la revisión de retención (`SSA-37`).

@@ -10,7 +10,7 @@ Endpoints pensados tanto para la app Android (Epictenes) como para el futuro fro
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
@@ -199,7 +199,7 @@ def get_progress(db: DbSession, user: CurrentUser) -> ProgressResponse:
 def list_guidelines(
     db: DbSession,
     user: CurrentUser,
-    status_filter: GuidelineStatus | None = Query(default=None, alias="status"),
+    status_filter: Annotated[GuidelineStatus | None, Query(alias="status")] = None,
 ) -> list[GuidelineOut]:
     query = select(Guideline).where(Guideline.user_id == user.id)
     if status_filter is not None:

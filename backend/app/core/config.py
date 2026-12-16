@@ -47,14 +47,12 @@ class Settings(BaseSettings):
     frontend_base_url: str = "http://localhost:4200"
 
     # Emails (ADR-004, regla 10). "console" solo escribe el email en el log (desarrollo);
-    # "scaleway" lo envía con Scaleway Transactional Email.
-    email_backend: Literal["console", "scaleway"] = "console"
-    email_from_address: str = "no-responder@tera-pi.pygmalion.cloud"
-    email_from_name: str = "Tera-pi"
-    scaleway_secret_key: SecretStr | None = None
-    scaleway_project_id: str = ""
-    scaleway_region: str = "fr-par"
-    scaleway_api_base: str = "https://api.scaleway.com"
+    # "brevo" lo envía con Brevo Transactional Email (servidores en la UE).
+    email_backend: Literal["console", "brevo"] = "console"
+    email_from_address: str = "no-responder@pygmalion.cloud"
+    email_from_name: str = "Epictenes"
+    brevo_api_key: SecretStr | None = None
+    brevo_api_base: str = "https://api.brevo.com"
 
     # Email que recibe un aviso por cada evento de riesgo (SSA-16). Obligatorio en producción.
     # Vacío en local: el evento se registra igual y el log dice que no hubo aviso.
@@ -111,14 +109,11 @@ class Settings(BaseSettings):
     def _real_email_in_production(self) -> "Settings":
         if self.environment != "production":
             return self
-        if self.email_backend != "scaleway":
-            raise ValueError("En producción, EMAIL_BACKEND tiene que ser scaleway")
-        key = self.scaleway_secret_key.get_secret_value() if self.scaleway_secret_key else ""
-        if not key or not self.scaleway_project_id:
-            raise ValueError(
-                "En producción, EMAIL_BACKEND=scaleway exige SCALEWAY_SECRET_KEY "
-                "y SCALEWAY_PROJECT_ID"
-            )
+        if self.email_backend != "brevo":
+            raise ValueError("En producción, EMAIL_BACKEND tiene que ser brevo")
+        brevo_key = self.brevo_api_key.get_secret_value() if self.brevo_api_key else ""
+        if not brevo_key:
+            raise ValueError("En producción, EMAIL_BACKEND=brevo exige BREVO_API_KEY")
         if not self.frontend_base_url.startswith("https://"):
             raise ValueError("En producción, FRONTEND_BASE_URL tiene que empezar por https://")
         if "@" not in self.admin_alert_email:

@@ -7,7 +7,7 @@
 
 ## Contexto
 
-Hoy el backend identifica al usuario con el login de prueba (`ALLOW_DEV_AUTH`): un email en la cabecera `X-Dev-User-Email` y un token compartido. Sirvió para el spike, pero no puede tener usuarios reales. Antes de abrir Tera-pi al grupo de pruebas (SSA-48) hace falta un login de verdad.
+Hoy el backend identifica al usuario con el login de prueba (`ALLOW_DEV_AUTH`): un email en la cabecera `X-Dev-User-Email` y un token compartido. Sirvió para el spike, pero no puede tener usuarios reales. Antes de abrir Epictenes al grupo de pruebas (SSA-48) hace falta un login de verdad.
 
 **Lo que condiciona la decisión:**
 
@@ -46,7 +46,7 @@ El backend firma un token con el usuario y la caducidad. Para que JavaScript no 
 
 **Opción A: sesión en el servidor con una cookie HttpOnly.**
 
-Motivos: un solo backend con base de datos, la necesidad de cerrar sesiones al momento con datos de salud, y menos código. La ventaja del JWT (validar sin consultar la base de datos) no aplica a Tera-pi.
+Motivos: un solo backend con base de datos, la necesidad de cerrar sesiones al momento con datos de salud, y menos código. La ventaja del JWT (validar sin consultar la base de datos) no aplica a Epictenes.
 
 ## Reglas
 
@@ -86,7 +86,7 @@ Las rutas de ElevenLabs (`/tools/*` y `/webhooks/*`) no usan la cookie: siguen c
 
 | Límite | Valor | Qué pasa |
 | --- | --- | --- |
-| Inactividad | **14 días** sin usar la app | La sesión caduca y hay que volver a entrar. Con 7 días, quien usa Tera-pi una vez por semana se quedaría fuera justo al límite |
+| Inactividad | **14 días** sin usar la app | La sesión caduca y hay que volver a entrar. Con 7 días, quien usa Epictenes una vez por semana se quedaría fuera justo al límite |
 | Caducidad absoluta | **30 días** desde que se entró | Caduca aunque se use cada día. Es el máximo que recomienda NIST SP 800-63B-4 para AAL1 (la inactividad es opcional en AAL1) |
 | Renovación | Con cada petición, como mucho una vez por hora | Se actualiza `last_seen_at`; la inactividad cuenta desde ahí |
 | Acciones sensibles | Borrar la cuenta, descargar los datos, cambiar el email o la contraseña | Piden la contraseña otra vez si la última vez que se escribió fue hace más de **10 minutos** (`auth_sessions.reauth_at`, que se actualiza al entrar y al volver a escribirla) |
@@ -113,7 +113,7 @@ Al iniciar sesión se crea **siempre** un token nuevo, para que nadie pueda fija
 ### 7. Verificar el email
 
 - Al registrarse, el backend envía un enlace con un token de un solo uso, válido **24 horas**. El enlace abre el frontend (`/verificar#token=…`, como en la regla 8).
-- **Registro con un email que ya tiene cuenta:** la respuesta es la misma (`201`), para no revelar quién usa Tera-pi, pero la persona dueña del email recibe un aviso: "alguien ha intentado registrarse con tu email; si has sido tú, entra o restablece la contraseña". Así quien olvidó que tenía cuenta sabe qué hacer. Riesgo aceptado: alguien podría usarlo para enviar avisos repetidos a una dirección; lo limita el límite por IP de Nginx en `/registro` (regla 9).
+- **Registro con un email que ya tiene cuenta:** la respuesta es la misma (`201`), para no revelar quién usa Epictenes, pero la persona dueña del email recibe un aviso: "alguien ha intentado registrarse con tu email; si has sido tú, entra o restablece la contraseña". Así quien olvidó que tenía cuenta sabe qué hacer. Riesgo aceptado: alguien podría usarlo para enviar avisos repetidos a una dirección; lo limita el límite por IP de Nginx en `/registro` (regla 9).
 - Sin verificar el email se puede entrar, pero **no se puede empezar una sesión de voz**. Así nadie trata datos de salud con un email que no es suyo.
 - Se puede pedir un enlace nuevo: como mucho 3 por hora.
 - **Cambiar el email:** pide la contraseña (regla 4). El email nuevo no sustituye al antiguo hasta que se verifica con su enlace. Al antiguo se le envía un aviso del cambio, sin el email nuevo completo.
@@ -124,7 +124,7 @@ Al iniciar sesión se crea **siempre** un token nuevo, para que nadie pueda fija
 ### 8. Restablecer la contraseña
 
 1. La persona escribe su email en "He olvidado mi contraseña".
-2. La respuesta es **siempre la misma**, exista o no la cuenta: "Si hay una cuenta con ese email, te hemos enviado un enlace". Así no se puede averiguar quién usa Tera-pi.
+2. La respuesta es **siempre la misma**, exista o no la cuenta: "Si hay una cuenta con ese email, te hemos enviado un enlace". Así no se puede averiguar quién usa Epictenes.
 3. El enlace lleva un token aleatorio de un solo uso, válido **30 minutos**. Se guarda solo su hash. Pedir un enlace nuevo invalida el anterior.
 4. El enlace abre el frontend (`https://tera-pi.pygmalion.cloud/restablecer#token=…`). El token va después de `#`, para que no llegue a los logs de Nginx ni salga en el `Referer`. El frontend lo envía a la API en el cuerpo de un `POST`.
 5. Al cambiarla: se cierran todas las sesiones (regla 5) y se envía un email avisando del cambio.
@@ -153,19 +153,9 @@ El objetivo es frenar a quien prueba contraseñas sin dejar bloqueada a la perso
 
 Los emails de verificación, de restablecimiento y de aviso salen de un proveedor de email transaccional con servidores en la UE, con SPF, DKIM y DMARC configurados en `pygmalion.cloud`. Los emails no incluyen nunca datos de las sesiones.
 
-**Proveedor: Scaleway Transactional Email** (región `fr-par`), elegido en SSA-22.
+**Proveedor: Brevo Transactional Email** (servidores en la UE), con API key de mínimo privilegio restringida exclusivamente a **Emails transaccionales** (sin permisos sobre contactos ni campañas de marketing) y sin requisito de tarjeta de crédito en el plan gratuito (300 emails al día).
 
-| | Scaleway TEM | Brevo | Lettermint |
-| --- | --- | --- | --- |
-| Empresa | Proveedor cloud francés | Francesa (París) | Neerlandesa, muy pequeña |
-| Gratis | 300 emails al mes | 300 emails al día | 300 emails al mes |
-| Después | 0,25 € por 1.000, sin cuota fija | Desde 9 $ al mes | Desde 10 € al mes |
-
-- **Scaleway:** los emails solo pasan por sus servidores, en París, donde está también la VPS. El grupo de pruebas envía unas decenas de emails al mes: cuesta 0 €. Solo permite emails transaccionales, no marketing: en una app de salud no hay herramientas de marketing junto a los datos de las personas.
-- **Brevo** (segunda opción): plan gratuito mayor y datos en la UE, pero es sobre todo una plataforma de marketing, y suspende cuentas con facilidad por sus reglas contra el abuso.
-- **Lettermint:** se fundó en 2025 y tiene 2 empleados. Es mucho riesgo para el email que permite restablecer la contraseña.
-
-**El código no depende de Scaleway.** Usa una interfaz `EmailSender` con tres implementaciones: Scaleway (su API HTTP, con `httpx`), `console` (escribe el email en el log, para desarrollo local) y una falsa para los tests. Cambiar de proveedor es una clase nueva y la variable `EMAIL_BACKEND`. En producción la API no arranca con `console`.
+**El código no depende de Brevo.** Usa una interfaz `EmailSender` con tres implementaciones: Brevo (su API HTTP v3, con `httpx`), `console` (escribe el email en el log, para desarrollo local) y una falsa para los tests. Cambiar de proveedor es una clase nueva y la variable `EMAIL_BACKEND`. En producción la API no arranca con `console`.
 
 Los emails se envían **después de responder** (tareas en segundo plano de FastAPI). Así la petición es rápida y su tiempo de respuesta no dice si hay una cuenta con ese email. Si el envío falla, se registra en el log el id del usuario, nunca la dirección ni el enlace.
 

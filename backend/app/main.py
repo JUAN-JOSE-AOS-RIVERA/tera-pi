@@ -1,4 +1,4 @@
-"""Punto de entrada de la API de Tera-pi.
+"""Punto de entrada de la API de Epictenes.
 
 En local:      uv run uvicorn app.main:app --reload --port 8090
 Documentación: http://localhost:8090/docs (solo en local)
@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
     is_local = settings.environment == "local"
 
     app = FastAPI(
-        title="Tera-pi API",
+        title="Epictenes API",
         version="0.1.0",
         # En producción no publicamos la documentación interactiva de la API.
         docs_url="/docs" if is_local else None,
@@ -81,7 +81,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=[
             "Content-Type",
             "Authorization",

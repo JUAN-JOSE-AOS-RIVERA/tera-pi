@@ -1,7 +1,7 @@
 [project]
 name = "tera-pi-backend"
 version = "0.1.0"
-description = "Backend de Tera-pi: sesiones, memoria, server tools y webhooks del agente de voz de ElevenLabs."
+description = "Backend de Epictenes: sesiones, memoria, server tools y webhooks del agente de voz de ElevenLabs."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
