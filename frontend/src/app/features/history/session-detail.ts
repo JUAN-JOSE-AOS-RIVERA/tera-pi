@@ -8,6 +8,8 @@ import { extractApiError } from '../../core/services/auth.service';
 import {
   GuidelineStatus,
   SanctuaryStoreService,
+  SessionTranscriptResponse,
+  TranscriptTurn,
 } from '../../core/services/sanctuary-store.service';
 import {
   SanctuaryBadge,
@@ -22,6 +24,8 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ];
+
+const INITIAL_VISIBLE_TRANSCRIPT_TURNS = 6;
 
 /**
  * Epictenes — Session Detail (`/history/:id` · SSA-52, SSA-30 & SSA-61).
@@ -178,6 +182,138 @@ const GUIDELINE_STATUSES: readonly { value: GuidelineStatus; label: string }[] =
           </div>
         </div>
 
+        <!-- Session Transcript (On-demand ElevenLabs proxy · SSA-62) -->
+        <div
+          data-testid="session-transcript-card"
+          class="p-gutter-md rounded-xl bg-surface-container border border-outline-variant/40 space-y-gutter-md"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-secondary text-[20px]" aria-hidden="true">
+                forum
+              </span>
+              <app-sanctuary-text variant="label">Session transcript</app-sanctuary-text>
+            </div>
+
+            @if (transcriptTurns().length > 0) {
+              <app-sanctuary-badge variant="numeric">
+                {{ transcriptTurns().length }}
+              </app-sanctuary-badge>
+            } @else if (transcriptRedacted() || current.riskFlag) {
+              <span
+                class="px-2.5 py-0.5 rounded-full bg-surface-container-low text-label-sm text-on-surface-variant"
+              >
+                Protected
+              </span>
+            }
+          </div>
+
+          @if (loadingTranscript()) {
+            <app-sanctuary-text variant="body">Loading conversation turns…</app-sanctuary-text>
+          } @else if (transcriptError()) {
+            <div
+              role="alert"
+              class="p-gutter-sm rounded-md bg-error-container text-on-error-container border border-error/40 space-y-gutter-xs"
+            >
+              <p class="text-body-md">{{ transcriptError() }}</p>
+              <button
+                type="button"
+                (click)="fetchTranscript(current.id)"
+                class="text-label-sm font-bold underline underline-offset-2 cursor-pointer"
+              >
+                Try again
+              </button>
+            </div>
+          } @else if (transcriptRedacted() || current.riskFlag) {
+            <div
+              class="p-gutter-sm rounded-md bg-surface-container-low flex items-start gap-gutter-sm"
+            >
+              <span
+                class="material-symbols-outlined text-[18px] text-secondary shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                shield_lock
+              </span>
+              <app-sanctuary-text variant="body">
+                For your privacy and safety, full conversation text is not displayed when the safety
+                protocol is activated.
+              </app-sanctuary-text>
+            </div>
+          } @else if (transcriptTurns().length > 0) {
+            <div class="space-y-gutter-sm" role="log" aria-label="Session conversation transcript">
+              @for (turn of visibleTranscriptTurns(); track $index) {
+                <div
+                  data-testid="transcript-turn"
+                  [class]="
+                    turn.role === 'agent'
+                      ? 'p-gutter-sm rounded-xl bg-surface-container-low border-l-2 border-primary space-y-1'
+                      : 'p-gutter-sm rounded-xl bg-surface-container-high/60 border-l-2 border-secondary space-y-1'
+                  "
+                >
+                  <div class="flex items-center justify-between gap-gutter-sm">
+                    <span
+                      [class]="
+                        turn.role === 'agent'
+                          ? 'text-label-sm font-bold text-primary'
+                          : 'text-label-sm font-bold text-secondary'
+                      "
+                    >
+                      {{ turn.role === 'agent' ? 'Epictenes' : 'You' }}
+                    </span>
+                    @if (turn.time_in_call_secs !== null) {
+                      <span class="text-mono-md text-[12px] text-on-surface-variant">
+                        {{ formatTurnTime(turn.time_in_call_secs) }}
+                      </span>
+                    }
+                  </div>
+                  <p class="text-body-md text-on-surface whitespace-pre-line">{{ turn.message }}</p>
+                </div>
+              }
+            </div>
+
+            @if (hasCollapsedTurns()) {
+              <button
+                type="button"
+                (click)="toggleTranscriptExpanded()"
+                class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container-high text-label-sm font-bold text-primary transition-colors cursor-pointer"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  {{ transcriptExpanded() ? 'expand_less' : 'expand_more' }}
+                </span>
+                <span>
+                  {{
+                    transcriptExpanded()
+                      ? 'Show fewer turns'
+                      : 'Show all ' + transcriptTurns().length + ' turns'
+                  }}
+                </span>
+              </button>
+            }
+
+            <div
+              class="pt-gutter-xs flex items-center gap-1.5 text-label-sm text-on-surface-variant"
+            >
+              <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">
+                shield_lock
+              </span>
+              <span>
+                Fetched live from ElevenLabs · Not stored in database · Removed when you delete
+                session audio
+              </span>
+            </div>
+          } @else if (current.status === 'created') {
+            <app-sanctuary-text variant="body">
+              ElevenLabs is still preparing this transcript. Refresh in a moment once the session
+              finishes.
+            </app-sanctuary-text>
+          } @else {
+            <app-sanctuary-text variant="body">
+              No transcript is available for this session (removed or past the
+              {{ current.audioRetentionDays }}-day retention window).
+            </app-sanctuary-text>
+          }
+        </div>
+
         <!-- Editable Reflection Note -->
         <div
           class="p-gutter-md rounded-xl bg-surface-container-low border border-outline-variant/40 space-y-gutter-sm"
@@ -332,11 +468,31 @@ export class SessionDetailPage {
   );
 
   protected readonly loadingDetail = signal<boolean>(false);
+  protected readonly loadingTranscript = signal<boolean>(false);
+  protected readonly transcriptData = signal<SessionTranscriptResponse | null>(null);
+  protected readonly transcriptError = signal<string>('');
+  protected readonly transcriptExpanded = signal<boolean>(false);
   protected readonly deleteError = signal<string>('');
   protected readonly session = computed(() => this.store.getSessionById(this.sessionId()));
   protected readonly audioUrl = computed(() => {
     const current = this.session();
     return current ? `${this.api.baseUrl}/api/sesiones/${encodeURIComponent(current.id)}/audio` : '';
+  });
+  protected readonly transcriptTurns = computed<readonly TranscriptTurn[]>(
+    () => this.transcriptData()?.turns ?? [],
+  );
+  protected readonly transcriptRedacted = computed<boolean>(
+    () => this.transcriptData()?.redacted_for_safety ?? false,
+  );
+  protected readonly hasCollapsedTurns = computed<boolean>(
+    () => this.transcriptTurns().length > INITIAL_VISIBLE_TRANSCRIPT_TURNS,
+  );
+  protected readonly visibleTranscriptTurns = computed<readonly TranscriptTurn[]>(() => {
+    const turns = this.transcriptTurns();
+    if (this.transcriptExpanded() || turns.length <= INITIAL_VISIBLE_TRANSCRIPT_TURNS) {
+      return turns;
+    }
+    return turns.slice(0, INITIAL_VISIBLE_TRANSCRIPT_TURNS);
   });
   protected readonly statuses = GUIDELINE_STATUSES;
   protected readonly editingNote = signal<boolean>(false);
@@ -350,8 +506,15 @@ export class SessionDetailPage {
       }
       this.loadingDetail.set(true);
       this.deleteError.set('');
+      this.transcriptExpanded.set(false);
+      this.transcriptData.set(null);
       this.store.loadSessionDetail(id).subscribe({
-        next: () => this.loadingDetail.set(false),
+        next: (record) => {
+          this.loadingDetail.set(false);
+          if (record) {
+            this.fetchTranscript(id);
+          }
+        },
         error: () => this.loadingDetail.set(false),
       });
     });
@@ -434,11 +597,52 @@ export class SessionDetailPage {
   protected onDeleteAudio(sessionId: string): void {
     this.deleteError.set('');
     this.store.deleteSessionAudio(sessionId).subscribe({
+      next: () => {
+        this.transcriptData.set({
+          session_id: sessionId,
+          available: false,
+          redacted_for_safety: false,
+          has_audio: false,
+          turns: [],
+        });
+      },
       error: (err: unknown) => {
         this.deleteError.set(
           extractApiError(err, 'Could not remove the session recording right now.'),
         );
       },
     });
+  }
+
+  protected fetchTranscript(sessionId: string): void {
+    this.loadingTranscript.set(true);
+    this.transcriptError.set('');
+    this.store.loadSessionTranscript(sessionId).subscribe({
+      next: (res) => {
+        if (this.sessionId() === sessionId) {
+          this.transcriptData.set(res);
+          this.loadingTranscript.set(false);
+        }
+      },
+      error: (err: unknown) => {
+        if (this.sessionId() === sessionId) {
+          this.loadingTranscript.set(false);
+          this.transcriptError.set(
+            extractApiError(err, 'Could not load the session transcript right now.'),
+          );
+        }
+      },
+    });
+  }
+
+  protected toggleTranscriptExpanded(): void {
+    this.transcriptExpanded.update((open) => !open);
+  }
+
+  protected formatTurnTime(seconds: number): string {
+    const safe = Math.max(0, Math.floor(seconds));
+    const mins = String(Math.floor(safe / 60)).padStart(2, '0');
+    const secs = String(safe % 60).padStart(2, '0');
+    return `${mins}:${secs}`;
   }
 }

@@ -68,6 +68,20 @@ export interface ApiSessionSummary {
   readonly elevenlabs_conversation_id?: string | null;
 }
 
+export interface TranscriptTurn {
+  readonly role: 'agent' | 'user';
+  readonly message: string;
+  readonly time_in_call_secs: number | null;
+}
+
+export interface SessionTranscriptResponse {
+  readonly session_id: string;
+  readonly available: boolean;
+  readonly redacted_for_safety: boolean;
+  readonly has_audio: boolean | null;
+  readonly turns: readonly TranscriptTurn[];
+}
+
 export interface ApiGuideline {
   readonly id: number;
   readonly session_id: string;
@@ -446,6 +460,24 @@ export class SanctuaryStoreService {
       }),
       map(() => this.getSessionById(sessionId) ?? null),
     );
+  }
+
+  loadSessionTranscript(sessionId: string): Observable<SessionTranscriptResponse> {
+    return this.api
+      .get<SessionTranscriptResponse>(
+        `/api/sesiones/${encodeURIComponent(sessionId)}/transcripcion`,
+      )
+      .pipe(
+        tap((res) => {
+          if (typeof res.has_audio === 'boolean') {
+            this.rawSessions.update((list) =>
+              list.map((item) =>
+                item.id === sessionId ? { ...item, audio_available: res.has_audio ?? false } : item,
+              ),
+            );
+          }
+        }),
+      );
   }
 
   linkConversation(sessionId: string, conversationId: string): Observable<void> {

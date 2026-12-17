@@ -215,10 +215,11 @@ Al empezar una sesión, el backend construye las variables dinámicas a partir d
 - [ ] Política de retención: cuánto tiempo se guardan las sesiones de usuarios inactivos.
 - [ ] Configurar las copias remotas de CloudPanel antes de tener datos reales.
 
-## Enmienda (8 dic 2026): Audio de sesión desde ElevenLabs
+## Enmienda (8 dic 2026): Audio y transcripción bajo demanda desde ElevenLabs
 
-Para permitir volver a escuchar una sesión pasada en la vista de detalle (`/history/:id`), se activa la grabación temporal en ElevenLabs (`record_voice: true`, `delete_audio: false`, `retention_days: 30` en `elevenlabs/agent.json`), manteniendo MySQL libre de audio y transcripciones completas:
+Para permitir volver a escuchar y leer una sesión pasada en la vista de detalle (`/history/:id`), se activa la grabación temporal en ElevenLabs (`record_voice: true`, `delete_audio: false`, `retention_days: 30` en `elevenlabs/agent.json`), manteniendo MySQL libre de audio y transcripciones completas:
 
-- **Proxy autenticado:** `GET /api/sesiones/{session_id}/audio` comprueba la sesión (`ADR-004`) y que `voice_sessions.user_id` coincide con el usuario (si no, `404`), descarga el audio con `ELEVENLABS_API_KEY` en el servidor y lo entrega con `Cache-Control: private, no-store`.
-- **Borrado bajo demanda:** `DELETE /api/sesiones/{session_id}/audio` borra la conversación y su audio en ElevenLabs y limpia `elevenlabs_conversation_id`.
+- **Proxy autenticado de audio:** `GET /api/sesiones/{session_id}/audio` comprueba la sesión (`ADR-004`) y que `voice_sessions.user_id` coincide con el usuario (si no, `404`), descarga el audio con `ELEVENLABS_API_KEY` en el servidor y lo entrega con `Cache-Control: private, no-store`.
+- **Proxy autenticado de transcripción (`SSA-62`):** `GET /api/sesiones/{session_id}/transcripcion` verifica propiedad, oculta los turnos si `risk_flag` está activo (`redacted_for_safety: true`, en coherencia con `SSA-49`) y filtra únicamente los turnos hablados (`agent` / `user`) desde ElevenLabs con `Cache-Control: private, no-store`, sin persistirlos en MySQL.
+- **Borrado bajo demanda:** `DELETE /api/sesiones/{session_id}/audio` borra la conversación completa (audio y transcripción) en ElevenLabs y limpia `elevenlabs_conversation_id`.
 - **Cumplimiento RGPD:** Debe quedar reflejado en la política de privacidad (`SSA-42`), el consentimiento de datos de salud (`SSA-23`) y la revisión de retención (`SSA-37`).

@@ -197,6 +197,18 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
         updated_at: startIso,
       },
     ]);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/sesiones/real-sess-42/transcripcion'))
+      .flush({
+        session_id: 'real-sess-42',
+        available: true,
+        redacted_for_safety: false,
+        has_audio: true,
+        turns: [
+          { role: 'agent', message: 'Hola. ¿Qué tal estás hoy?', time_in_call_secs: 1 },
+          { role: 'user', message: 'Un poco saturado, diría un 4.', time_in_call_secs: 7 },
+        ],
+      });
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -206,6 +218,10 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
     expect(text).toContain('ElevenLabs · 30d retention');
     expect(text).toContain('+3 calmer');
     expect(text).toContain('Encrypted summary');
+    expect(text).toContain('Session transcript');
+    expect(text).toContain('Hola. ¿Qué tal estás hoy?');
+    expect(text).toContain('Un poco saturado, diría un 4.');
+    expect(text).toContain('00:07');
     expect(text).toContain('Guidelines for the next days');
 
     // Speed toggle cycles 1x -> 1.25x
@@ -258,6 +274,132 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
 
     const updated = store.getSessionById('real-sess-42')?.guidelines.find((g) => g.id === '101');
     expect(updated?.status).toBe('done');
+    httpMock.verify();
+  });
+
+  it('expands long transcripts, syncs has_audio=false for legacy sessions, and hides turns on risk sessions (SSA-62)', async () => {
+    const paramMap = convertToParamMap({ id: 'legacy-sess-7' });
+    await TestBed.configureTestingModule({
+      imports: [SessionDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(paramMap),
+            snapshot: { paramMap },
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SessionDetailPage);
+    const httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+
+    const startIso = '2026-11-25T10:00:00Z';
+    const endIso = '2026-11-25T10:05:00Z';
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones/legacy-sess-7')).flush({
+      id: 'legacy-sess-7',
+      status: 'completed',
+      started_at: startIso,
+      ended_at: endIso,
+      mood_start: 5,
+      mood_end: 6,
+      summary: 'Legacy session with transcript but no recorded audio.',
+      risk_flag: false,
+      audio_available: true,
+      elevenlabs_conversation_id: 'conv_legacy_7',
+    });
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+
+    const eightTurns = Array.from({ length: 8 }, (_, idx) => ({
+      role: (idx % 2 === 0 ? 'agent' : 'user') as 'agent' | 'user',
+      message: `Turn message #${idx + 1}`,
+      time_in_call_secs: idx * 10,
+    }));
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/sesiones/legacy-sess-7/transcripcion'))
+      .flush({
+        session_id: 'legacy-sess-7',
+        available: true,
+        redacted_for_safety: false,
+        has_audio: false,
+        turns: eightTurns,
+      });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // has_audio: false flips audio player immediately to "No recording" instead of broken Play button
+    expect(el.textContent).toContain('No recording');
+    expect(el.querySelector('button[aria-label="Play session recording"]')).toBeNull();
+
+    // Long transcript collapses to 6 turns initially and expands on click
+    expect(el.querySelectorAll('[data-testid="transcript-turn"]').length).toBe(6);
+    const expandBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Show all 8 turns'),
+    ) as HTMLButtonElement;
+    expect(expandBtn).toBeTruthy();
+    expandBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="transcript-turn"]').length).toBe(8);
+    expect(el.textContent).toContain('Turn message #8');
+    httpMock.verify();
+  });
+
+  it('shows calm safety redaction notice without exposing transcript turns when redacted_for_safety is true (SSA-62)', async () => {
+    const paramMap = convertToParamMap({ id: 'risk-sess-9' });
+    await TestBed.configureTestingModule({
+      imports: [SessionDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(paramMap),
+            snapshot: { paramMap },
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SessionDetailPage);
+    const httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+
+    const startIso = '2026-12-17T08:00:00Z';
+    httpMock.expectOne((r) => r.url.endsWith('/api/sesiones/risk-sess-9')).flush({
+      id: 'risk-sess-9',
+      status: 'completed',
+      started_at: startIso,
+      ended_at: startIso,
+      mood_start: 2,
+      mood_end: null,
+      summary: 'Se activó el protocolo de seguridad. No se guardan detalles de esta sesión.',
+      risk_flag: true,
+      audio_available: false,
+      elevenlabs_conversation_id: 'conv_risk_9',
+    });
+    httpMock.expectOne((r) => r.url.endsWith('/api/pautas')).flush([]);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/sesiones/risk-sess-9/transcripcion'))
+      .flush({
+        session_id: 'risk-sess-9',
+        available: false,
+        redacted_for_safety: true,
+        has_audio: null,
+        turns: [],
+      });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('[data-testid="transcript-turn"]').length).toBe(0);
+    expect(el.textContent).toContain('full conversation text is not displayed');
+    expect(el.textContent).toContain('Protected');
     httpMock.verify();
   });
 
