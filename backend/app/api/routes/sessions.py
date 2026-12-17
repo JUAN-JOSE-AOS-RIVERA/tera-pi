@@ -46,6 +46,20 @@ class SessionSummaryOut(BaseModel):
     elevenlabs_conversation_id: str | None = None
 
 
+class TranscriptTurnOut(BaseModel):
+    role: Literal["agent", "user"]
+    message: str
+    time_in_call_secs: int | None = None
+
+
+class SessionTranscriptOut(BaseModel):
+    session_id: str
+    available: bool
+    redacted_for_safety: bool = False
+    has_audio: bool | None = None
+    turns: list[TranscriptTurnOut]
+
+
 def _to_summary_out(row: VoiceSession) -> SessionSummaryOut:
     return SessionSummaryOut(
         id=row.id,
@@ -88,6 +102,35 @@ def _maybe_finalize_from_elevenlabs(
     if alerts:
         background.add_task(risk_alerts.send, sender, alerts)
     db.refresh(session)
+
+
+def _extract_transcript_turns(conv_data: dict[str, object]) -> list[TranscriptTurnOut]:
+    raw_turns = conv_data.get("transcript")
+    if not isinstance(raw_turns, list):
+        return []
+    turns: list[TranscriptTurnOut] = []
+    for item in raw_turns:
+        if not isinstance(item, dict) or item.get("ignored_as_backchannel") is True:
+            continue
+        role = item.get("role")
+        if role not in ("agent", "user"):
+            continue
+        raw_message = item.get("message")
+        if not isinstance(raw_message, str) or not raw_message.strip():
+            continue
+        raw_time = item.get("time_in_call_secs")
+        is_valid_time = (
+            isinstance(raw_time, int | float) and not isinstance(raw_time, bool) and raw_time >= 0
+        )
+        time_secs = int(round(raw_time)) if is_valid_time else None
+        turns.append(
+            TranscriptTurnOut(
+                role=role,
+                message=raw_message.strip(),
+                time_in_call_secs=time_secs,
+            )
+        )
+    return turns
 
 
 @router.get("", response_model=list[SessionSummaryOut])
@@ -204,6 +247,71 @@ def link_session_conversation(
 
     _maybe_finalize_from_elevenlabs(db, session, conv_data, background, sender)
     return _to_summary_out(session)
+
+
+@router.get("/{session_id}/transcripcion", response_model=SessionTranscriptOut)
+def get_session_transcript(
+    session_id: str,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    background: BackgroundTasks,
+    sender: Annotated[EmailSender, Depends(get_email_sender)],
+) -> SessionTranscriptOut:
+    """Devuelve la transcripción por turnos desde ElevenLabs sin guardarla en MySQL (SSA-62)."""
+    response.headers["Cache-Control"] = "private, no-store"
+    session = _load_owned_session(db, user, session_id)
+
+    if session.risk_flag:
+        return SessionTranscriptOut(
+            session_id=session.id,
+            available=False,
+            redacted_for_safety=True,
+            turns=[],
+        )
+
+    if not session.elevenlabs_conversation_id:
+        return SessionTranscriptOut(
+            session_id=session.id,
+            available=False,
+            has_audio=False,
+            turns=[],
+        )
+
+    try:
+        conv_data = elevenlabs.get_conversation(session.elevenlabs_conversation_id)
+    except elevenlabs.ElevenLabsNotFoundError:
+        return SessionTranscriptOut(
+            session_id=session.id,
+            available=False,
+            has_audio=False,
+            turns=[],
+        )
+    except elevenlabs.ElevenLabsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="No se pudo recuperar la transcripción de la sesión",
+        ) from exc
+
+    if session.status == SessionStatus.CREATED:
+        _maybe_finalize_from_elevenlabs(db, session, conv_data, background, sender)
+        if session.risk_flag:
+            return SessionTranscriptOut(
+                session_id=session.id,
+                available=False,
+                redacted_for_safety=True,
+                turns=[],
+            )
+
+    raw_has_audio = conv_data.get("has_audio")
+    has_audio = raw_has_audio if isinstance(raw_has_audio, bool) else None
+    turns = _extract_transcript_turns(conv_data)
+    return SessionTranscriptOut(
+        session_id=session.id,
+        available=len(turns) > 0,
+        has_audio=has_audio,
+        turns=turns,
+    )
 
 
 @router.get("/{session_id}/audio")

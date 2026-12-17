@@ -329,6 +329,130 @@ def test_link_session_conversation_verifies_ownership_and_exposes_audio(
     assert other_get.status_code == 404
 
 
+def test_session_transcript_proxy_filters_turns_enforces_ownership_and_redacts_risk(
+    client, db_session, outbox, monkeypatch
+):
+    token = _verified_user_and_token(client, outbox, email="elena@example.com")
+    auth = {"Authorization": f"Bearer {token}"}
+    user = db_session.scalar(select(User).where(User.email == "elena@example.com"))
+
+    # 1. Normal linked session: filters empty tool turns/backchannels, sets Cache-Control no-store.
+    s_ok = VoiceSession(
+        user_id=user.id,
+        status=SessionStatus.COMPLETED,
+        elevenlabs_conversation_id="conv_elena_ok",
+    )
+    # 2. Risk-flagged session: never calls ElevenLabs and returns redacted_for_safety=True.
+    s_risk = VoiceSession(
+        user_id=user.id,
+        status=SessionStatus.COMPLETED,
+        elevenlabs_conversation_id="conv_elena_risk",
+        risk_flag=True,
+    )
+    # 3. Unlinked / deleted-audio session: returns available=False, has_audio=False.
+    s_empty = VoiceSession(user_id=user.id, status=SessionStatus.COMPLETED)
+    db_session.add_all([s_ok, s_risk, s_empty])
+    db_session.commit()
+
+    def fake_get_conversation(cid: str):
+        if cid == "conv_elena_risk":
+            raise AssertionError("Should not fetch ElevenLabs transcript for risk-flagged session")
+        if cid == "conv_missing":
+            raise elevenlabs.ElevenLabsNotFoundError("Gone")
+        return {
+            "conversation_id": cid,
+            "status": "done",
+            "has_audio": False,
+            "transcript": [
+                {
+                    "role": "agent",
+                    "message": "  Hola, Elena. ¿Qué tal estás hoy?  ",
+                    "time_in_call_secs": 1,
+                },
+                {
+                    "role": "user",
+                    "message": "Un poco cansada del trabajo, diría un 5.",
+                    "time_in_call_secs": 8,
+                },
+                {
+                    "role": "agent",
+                    "message": None,
+                    "tool_calls": [{"tool_name": "registrar-animo"}],
+                    "time_in_call_secs": 10,
+                },
+                {
+                    "role": "user",
+                    "message": "ajá",
+                    "ignored_as_backchannel": True,
+                    "time_in_call_secs": 12,
+                },
+                {
+                    "role": "system",
+                    "message": "internal",
+                    "time_in_call_secs": 13,
+                },
+                {
+                    "role": "agent",
+                    "message": "Gracias por compartirlo. Vamos despacio.",
+                    "time_in_call_secs": 14,
+                },
+            ],
+        }
+
+    monkeypatch.setattr(elevenlabs, "get_conversation", fake_get_conversation)
+
+    res_ok = client.get(f"/api/sesiones/{s_ok.id}/transcripcion", headers=auth)
+    assert res_ok.status_code == 200
+    assert res_ok.headers.get("cache-control") == "private, no-store"
+    body_ok = res_ok.json()
+    assert body_ok["available"] is True
+    assert body_ok["redacted_for_safety"] is False
+    assert body_ok["has_audio"] is False
+    assert body_ok["turns"] == [
+        {"role": "agent", "message": "Hola, Elena. ¿Qué tal estás hoy?", "time_in_call_secs": 1},
+        {
+            "role": "user",
+            "message": "Un poco cansada del trabajo, diría un 5.",
+            "time_in_call_secs": 8,
+        },
+        {
+            "role": "agent",
+            "message": "Gracias por compartirlo. Vamos despacio.",
+            "time_in_call_secs": 14,
+        },
+    ]
+
+    # Risk session returns redacted_for_safety=True and empty turns.
+    res_risk = client.get(f"/api/sesiones/{s_risk.id}/transcripcion", headers=auth)
+    assert res_risk.status_code == 200
+    body_risk = res_risk.json()
+    assert body_risk["available"] is False
+    assert body_risk["redacted_for_safety"] is True
+    assert body_risk["turns"] == []
+
+    # Unlinked session returns available=False cleanly.
+    res_empty = client.get(f"/api/sesiones/{s_empty.id}/transcripcion", headers=auth)
+    assert res_empty.status_code == 200
+    assert res_empty.json()["available"] is False
+    assert res_empty.json()["has_audio"] is False
+
+    # Expired 30-day conversation on ElevenLabs returns available=False cleanly.
+    s_ok.elevenlabs_conversation_id = "conv_missing"
+    db_session.commit()
+    res_missing = client.get(f"/api/sesiones/{s_ok.id}/transcripcion", headers=auth)
+    assert res_missing.status_code == 200
+    assert res_missing.json()["available"] is False
+    assert res_missing.json()["has_audio"] is False
+
+    # Another user gets 404 (ownership check).
+    other_token = _verified_user_and_token(client, outbox, email="intruder@example.com")
+    res_other = client.get(
+        f"/api/sesiones/{s_ok.id}/transcripcion",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert res_other.status_code == 404
+
+
 # --- GDPR export and account deletion ----------------------------------------
 
 
