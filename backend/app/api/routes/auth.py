@@ -172,27 +172,48 @@ def sign_up(
     # tiempo no dice si hay una cuenta.
     password_hash = hash_password(password)
     existing = db.scalar(select(User).where(User.email == email))
-    if existing is not None:
+    if existing is not None and existing.password_hash is not None:
         # Misma respuesta, pero la persona dueña del email recibe un aviso: si se le había
         # olvidado que tenía cuenta, sabe cómo entrar.
         message = auth_emails.account_exists(existing.email, existing.display_name)
         background.add_task(auth_emails.send_quietly, sender, message, existing.id)
         return MessageResponse(detail=SIGN_UP_MESSAGE)
 
-    user = User(
-        email=email,
-        display_name=display_name,
-        is_adult_confirmed=True,
-        password_hash=password_hash,
-        password_changed_at=utcnow(),
-    )
-    db.add(user)
-    try:
-        db.flush()
-    except IntegrityError:
-        # Otro registro con el mismo email ha llegado a la vez.
-        db.rollback()
-        return MessageResponse(detail=SIGN_UP_MESSAGE)
+    if existing is not None:
+        # Cuenta creada antes con ALLOW_DEV_AUTH (sin contraseña): completamos el registro
+        # manteniendo su id y sesiones previas, y pedimos verificar el email antes de usar voz.
+        claimed = db.execute(
+            update(User)
+            .where(User.id == existing.id, User.password_hash.is_(None))
+            .values(
+                password_hash=password_hash,
+                password_changed_at=utcnow(),
+                display_name=display_name,
+                is_adult_confirmed=True,
+                email_verified_at=None,
+            )
+        )
+        if claimed.rowcount != 1:
+            # Otra petición ha completado el registro a la vez.
+            db.rollback()
+            return MessageResponse(detail=SIGN_UP_MESSAGE)
+        db.refresh(existing)
+        user = existing
+    else:
+        user = User(
+            email=email,
+            display_name=display_name,
+            is_adult_confirmed=True,
+            password_hash=password_hash,
+            password_changed_at=utcnow(),
+        )
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            # Otro registro con el mismo email ha llegado a la vez.
+            db.rollback()
+            return MessageResponse(detail=SIGN_UP_MESSAGE)
 
     for kind in (ConsentKind.TERMS, ConsentKind.PRIVACY, ConsentKind.HEALTH_DATA):
         db.add(Consent(user_id=user.id, kind=kind, version=settings.consent_version))

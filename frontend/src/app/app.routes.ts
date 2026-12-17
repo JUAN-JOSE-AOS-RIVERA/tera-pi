@@ -31,12 +31,12 @@ export const routes: Routes = [
   },
   {
     path: 'reset-password',
-    title: 'Choose new passphrase · Epictenes',
+    title: 'Choose new password · Epictenes',
     loadComponent: () => import('./features/auth/reset-password').then((m) => m.ResetPasswordPage),
   },
   {
     path: 'restablecer',
-    title: 'Choose new passphrase · Epictenes',
+    title: 'Choose new password · Epictenes',
     loadComponent: () => import('./features/auth/reset-password').then((m) => m.ResetPasswordPage),
   },
   {

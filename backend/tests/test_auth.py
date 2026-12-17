@@ -74,6 +74,79 @@ def test_sign_up_existing_email_gets_same_answer(client, db_session):
     assert users[0].display_name == "Laura"
 
 
+def test_sign_up_completes_legacy_passwordless_user(client, db_session, outbox):
+    legacy = User(
+        email="dev@example.com",
+        display_name="Old Dev",
+        is_adult_confirmed=False,
+        password_hash=None,
+        email_verified_at=utcnow(),
+    )
+    db_session.add(legacy)
+    db_session.commit()
+    legacy_id = legacy.id
+
+    response = sign_up(client, email="Dev@Example.com", nombre="Clara", password=GOOD_PASSWORD)
+
+    assert response.status_code == 201
+    assert response.json() == {"detail": "Revisa tu email para terminar el registro."}
+
+    db_session.expire_all()
+    users = db_session.scalars(select(User)).all()
+    assert len(users) == 1
+    user = users[0]
+    assert user.id == legacy_id
+    assert user.display_name == "Clara"
+    assert user.is_adult_confirmed is True
+    assert user.password_hash is not None
+    assert user.password_hash.startswith("$argon2id$")
+    assert passwords.verify_password(user.password_hash, GOOD_PASSWORD)
+    assert user.password_changed_at is not None
+    assert user.email_verified_at is None
+
+    consents = db_session.scalars(select(Consent).where(Consent.user_id == user.id)).all()
+    assert {c.kind for c in consents} == {
+        ConsentKind.TERMS,
+        ConsentKind.PRIVACY,
+        ConsentKind.HEALTH_DATA,
+    }
+    assert {c.version for c in consents} == {"2026-11-test"}
+
+    (verification_email,) = outbox
+    assert verification_email.to == "dev@example.com"
+    assert "Hola, Clara" in verification_email.text
+    assert "http://localhost:4200/verificar#token=" in verification_email.text
+
+    login_response = login(client, email="dev@example.com", password=GOOD_PASSWORD)
+    assert login_response.status_code == 200
+    assert login_response.json() == {
+        "email": "dev@example.com",
+        "nombre": "Clara",
+        "email_verificado": False,
+    }
+
+    assert verify(client, token_from(verification_email)).status_code == 200
+    db_session.refresh(user)
+    assert user.email_verified_at is not None
+
+    outbox.clear()
+    original_hash = user.password_hash
+    again = sign_up(
+        client,
+        email="dev@example.com",
+        nombre="Otra",
+        password="cielo despejado sobre el valle",
+    )
+    assert again.status_code == 201
+    assert again.json() == response.json()
+    db_session.refresh(user)
+    assert user.password_hash == original_hash
+    assert user.display_name == "Clara"
+    (notice,) = outbox
+    assert "ya tienes una" in notice.text
+    assert "#token=" not in notice.text
+
+
 @pytest.mark.parametrize(
     "field", ["mayor_de_edad", "acepta_terminos", "acepta_privacidad", "acepta_datos_salud"]
 )

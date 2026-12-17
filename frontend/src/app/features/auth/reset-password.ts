@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService, extractApiError } from '../../core/services/auth.service';
 import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui';
 
-const MIN_PASSPHRASE_LENGTH = 15;
+const MIN_PASSWORD_LENGTH = 15;
 
 /**
  * Password reset completion view (ADR-004 Rule 8).
@@ -24,9 +24,9 @@ const MIN_PASSPHRASE_LENGTH = 15;
           <div class="font-display text-[32px] font-medium tracking-[-0.25px] text-primary">
             Epictenes
           </div>
-          <app-sanctuary-text variant="display">Choose new passphrase</app-sanctuary-text>
+          <app-sanctuary-text variant="display">Choose new password</app-sanctuary-text>
           <app-sanctuary-text variant="body">
-            Use at least 15 characters for your new passphrase.
+            Use at least 15 characters for your new password.
           </app-sanctuary-text>
         </header>
 
@@ -35,12 +35,12 @@ const MIN_PASSPHRASE_LENGTH = 15;
         >
           @if (completed()) {
             <div class="space-y-gutter-md text-center">
-              <app-sanctuary-badge variant="status">Passphrase updated</app-sanctuary-badge>
+              <app-sanctuary-badge variant="status">Password updated</app-sanctuary-badge>
               <app-sanctuary-text variant="body-lg">
                 {{ successMessage() }}
               </app-sanctuary-text>
               <app-sanctuary-button variant="primary" routerLink="/login" [fullWidth]="true">
-                Sign in with new passphrase
+                Sign in with new password
               </app-sanctuary-button>
             </div>
           } @else if (!token()) {
@@ -66,7 +66,7 @@ const MIN_PASSPHRASE_LENGTH = 15;
               <div class="space-y-gutter-xs">
                 <div class="flex items-center justify-between">
                   <label for="new-password" class="block text-label-md text-on-surface">
-                    New passphrase
+                    New password
                   </label>
                   <span
                     class="text-mono-md text-[12px]"
@@ -100,6 +100,9 @@ const MIN_PASSPHRASE_LENGTH = 15;
                     </span>
                   </button>
                 </div>
+                <p class="text-label-sm text-on-surface-variant">
+                  Use at least 15 characters (ADR-004).
+                </p>
               </div>
               <app-sanctuary-button
                 variant="primary"
@@ -107,7 +110,7 @@ const MIN_PASSPHRASE_LENGTH = 15;
                 [fullWidth]="true"
                 [disabled]="submitting()"
               >
-                {{ submitting() ? 'Updating…' : 'Update passphrase' }}
+                {{ submitting() ? 'Updating…' : 'Update password' }}
               </app-sanctuary-button>
             </form>
           }
@@ -125,7 +128,7 @@ export class ResetPasswordPage implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly minLength = MIN_PASSPHRASE_LENGTH;
+  protected readonly minLength = MIN_PASSWORD_LENGTH;
   protected readonly token = signal<string>('');
   protected readonly password = signal<string>('');
   protected readonly passwordLength = computed(() => [...this.password().normalize('NFC')].length);
@@ -152,9 +155,9 @@ export class ResetPasswordPage implements OnInit {
   }
 
   protected onSubmit(): void {
-    if (this.passwordLength() < MIN_PASSPHRASE_LENGTH) {
+    if (this.passwordLength() < MIN_PASSWORD_LENGTH) {
       this.errorMessage.set(
-        `Please choose a passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters.`,
+        `Please choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
       );
       return;
     }

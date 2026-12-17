@@ -4,10 +4,10 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService, extractApiError } from '../../core/services/auth.service';
 import { SanctuaryButton, SanctuaryText } from '../../shared/ui';
 
-const MIN_PASSPHRASE_LENGTH = 15;
+const MIN_PASSWORD_LENGTH = 15;
 
 /**
- * Epictenes — Create Account (Stitch: Register + ADR-004 15-char passphrase + SSA-23 18+ & 3 GDPR consents).
+ * Epictenes — Create Account (Stitch: Register + ADR-004 15-char password + SSA-23 18+ & 3 GDPR consents).
  */
 @Component({
   selector: 'app-register-page',
@@ -77,7 +77,7 @@ const MIN_PASSPHRASE_LENGTH = 15;
           <div class="space-y-gutter-xs">
             <div class="flex items-center justify-between">
               <label for="register-password" class="block text-label-md text-on-surface">
-                Passphrase
+                Password
               </label>
               <span
                 class="text-mono-md text-[12px]"
@@ -187,7 +187,7 @@ export class RegisterPage {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
 
-  protected readonly minLength = MIN_PASSPHRASE_LENGTH;
+  protected readonly minLength = MIN_PASSWORD_LENGTH;
   protected name = '';
   protected email = '';
   protected readonly password = signal<string>('');
@@ -207,9 +207,9 @@ export class RegisterPage {
       this.errorMessage.set('Please enter your first name and email address.');
       return;
     }
-    if (this.passwordLength() < MIN_PASSPHRASE_LENGTH) {
+    if (this.passwordLength() < MIN_PASSWORD_LENGTH) {
       this.errorMessage.set(
-        `Please choose a passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters.`,
+        `Please choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
       );
       return;
     }
