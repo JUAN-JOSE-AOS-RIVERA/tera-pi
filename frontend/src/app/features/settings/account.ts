@@ -52,7 +52,7 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
             </span>
             <div>
               <div class="text-label-sm text-on-surface-variant">Sign-in method</div>
-              <div class="text-body-lg text-on-surface">Email &amp; passphrase</div>
+              <div class="text-body-lg text-on-surface">Email &amp; password</div>
             </div>
           </div>
           <a
@@ -142,14 +142,14 @@ import { SanctuaryBadge, SanctuaryButton, SanctuaryText } from '../../shared/ui'
               Delete your account and all history?
             </h3>
             <p class="text-body-md opacity-90">
-              This action is permanent (GDPR right to erasure). Enter your passphrase to confirm.
+              This action is permanent (GDPR right to erasure). Enter your password to confirm.
             </p>
           </div>
           <input
             type="password"
             [(ngModel)]="deletePassword"
-            placeholder="Confirm passphrase"
-            aria-label="Confirm passphrase"
+            placeholder="Confirm password"
+            aria-label="Confirm password"
             class="w-full rounded-DEFAULT bg-surface-container-low border border-error/50 px-gutter-md py-2.5 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-error"
           />
           <div class="flex items-center gap-gutter-sm">

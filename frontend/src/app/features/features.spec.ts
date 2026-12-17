@@ -12,11 +12,13 @@ import {
 } from '@angular/router';
 import { firstValueFrom, isObservable, of } from 'rxjs';
 import { vi } from 'vitest';
+import { routes } from '../app.routes';
 import { authGuard } from '../core/guards/auth.guard';
 import { AuthService } from '../core/services/auth.service';
 import { PreferencesService } from '../core/services/preferences.service';
 import { SanctuaryStoreService } from '../core/services/sanctuary-store.service';
 import { RegisterPage } from './auth/register';
+import { ResetPasswordPage } from './auth/reset-password';
 import { HistoryPage } from './history/history';
 import { SessionDetailPage } from './history/session-detail';
 import { HomePage } from './home/home';
@@ -437,7 +439,7 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
     httpMock.verify();
   });
 
-  it('enforces ADR-004 15-char passphrase and SSA-23 adult + GDPR consents on Register', async () => {
+  it('enforces ADR-004 15-char password and SSA-23 adult + GDPR consents on Register', async () => {
     await TestBed.configureTestingModule({
       imports: [RegisterPage],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -445,13 +447,103 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
 
     const fixture = TestBed.createComponent(RegisterPage);
     fixture.detectChanges();
+    await fixture.whenStable();
 
-    const form = (fixture.nativeElement as HTMLElement).querySelector('form') as HTMLFormElement;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Password');
+    expect(el.textContent).toContain('Use at least 15 characters');
+    expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
+
+    const form = el.querySelector('form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
 
-    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
+    const alert = el.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('first name and email');
+
+    const nameInput = el.querySelector('#register-name') as HTMLInputElement;
+    const emailInput = el.querySelector('#register-email') as HTMLInputElement;
+    const passwordInput = el.querySelector('#register-password') as HTMLInputElement;
+    nameInput.value = 'Clara';
+    nameInput.dispatchEvent(new Event('input'));
+    emailInput.value = 'clara@example.com';
+    emailInput.dispatchEvent(new Event('input'));
+    passwordInput.value = 'too-short';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'password of at least 15 characters',
+    );
+  });
+
+  it('uses Password terminology and 15-char validation on ResetPasswordPage', async () => {
+    const queryParamMap = convertToParamMap({ token: 'reset-tok-1' });
+    await TestBed.configureTestingModule({
+      imports: [ResetPasswordPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap },
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    const httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Choose new password');
+    expect(el.textContent).toContain('New password');
+    expect(el.textContent).toContain('Update password');
+    expect(el.textContent).toContain('15 characters');
+    expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
+
+    const form = el.querySelector('form') as HTMLFormElement;
+    const passwordInput = el.querySelector('#new-password') as HTMLInputElement;
+    passwordInput.value = 'short';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'password of at least 15 characters',
+    );
+
+    passwordInput.value = 'lluvia tranquila en el puerto';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    form.dispatchEvent(new Event('submit'));
+    const resetReq = httpMock.expectOne((r) => r.url.endsWith('/api/auth/restablecer-contrasena'));
+    expect(resetReq.request.method).toBe('POST');
+    expect(resetReq.request.body).toEqual({
+      token: 'reset-tok-1',
+      password: 'lluvia tranquila en el puerto',
+    });
+    resetReq.flush({ detail: 'Contraseña cambiada. Ya puedes entrar con la nueva.' });
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Password updated');
+    expect(el.textContent).toContain('Sign in with new password');
+    expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
+
+    const resetRoute = routes.find((r) => r.path === 'reset-password');
+    const restablecerRoute = routes.find((r) => r.path === 'restablecer');
+    expect(resetRoute?.title).toBe('Choose new password · Epictenes');
+    expect(restablecerRoute?.title).toBe('Choose new password · Epictenes');
+    httpMock.verify();
   });
 
   it('persists voice configuration changes and shows accurate audio privacy disclosure', async () => {
@@ -482,14 +574,21 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
     const fixture = TestBed.createComponent(AccountPage);
     fixture.detectChanges();
 
-    const deleteBtn = (fixture.nativeElement as HTMLElement).querySelector(
-      'button[data-component-variant="caution"]',
-    ) as HTMLButtonElement;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Email & password');
+    expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
+
+    const deleteBtn = el.querySelector('button[data-component-variant="caution"]') as HTMLButtonElement;
     deleteBtn.click();
     fixture.detectChanges();
 
-    const dialog = (fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]');
+    const dialog = el.querySelector('[role="dialog"]');
     expect(dialog).toBeTruthy();
+    expect(dialog?.textContent).toContain('Enter your password to confirm.');
+    expect(
+      dialog?.querySelector('input[placeholder="Confirm password"][aria-label="Confirm password"]'),
+    ).toBeTruthy();
+    expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
     expect(dialog?.className).toContain('bg-error-container');
     expect(dialog?.className).not.toContain('red');
   });
