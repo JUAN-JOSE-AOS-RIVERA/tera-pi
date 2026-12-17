@@ -1,6 +1,6 @@
 ---
 name: "Epictenes Sanctuary"
-description: "A calm, deep-charcoal and botanical-sage Dark Mode design system for a handsfree voice therapist mobile experience."
+description: "A calm, deep-charcoal and botanical-sage Dark Mode design system for a handsfree voice wellbeing assistant experience."
 ---
 
 ## Overview
