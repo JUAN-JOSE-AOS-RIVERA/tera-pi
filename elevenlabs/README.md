@@ -35,7 +35,7 @@ flowchart LR
 - **El webhook envía la transcripción solo para procesarla en memoria** (`events: ["transcript"]` con `exclude_transcript: false`). El backend la pasa únicamente por la puerta determinista de crisis ([ADR-003](../docs/adr/ADR-003-custom-llm.md), SSA-63) y la descarta al instante sin guardarla en MySQL ([ADR-002](../docs/adr/ADR-002-base-de-datos-y-modelo-de-datos.md)); nunca incluye audio.
 - **Ojo: las variables dinámicas las envía el navegador.** El `session_id` lo genera el backend, pero viaja por el cliente hasta ElevenLabs, así que alguien con acceso podría cambiarlo. Hoy lo protege que es un UUID imposible de adivinar. Cuando haya autenticación real, conviene que el backend compruebe que la sesión pertenece al usuario de la conversación.
 - **El agente es privado** (`enable_auth`): solo se puede abrir con una *signed URL* que genera el backend.
-- **Grabación de voz desactivada**, conversaciones guardadas 30 días en ElevenLabs para poder revisarlas durante el spike, y límites de 2 llamadas simultáneas y 20 al día para proteger los minutos del plan Starter.
+- **Retención temporal de audio y transcripciones en ElevenLabs (30 días, enmienda de ADR-002):** `record_voice: true`, `delete_audio: false` y `retention_days: 30` permiten volver a escuchar y consultar la transcripción en *Session Detail* mediante proxies autenticados (borrable bajo demanda con `DELETE /api/sesiones/{id}/audio`), mientras MySQL no guarda audio ni transcripciones. Límites de 2 llamadas simultáneas y 20 al día para proteger los minutos del plan Starter.
 
 ## Antes de la primera vez: dos API keys
 
