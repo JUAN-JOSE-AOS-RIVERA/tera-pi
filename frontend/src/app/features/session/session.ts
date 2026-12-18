@@ -35,7 +35,8 @@ export interface SessionErrorBanner {
  * Epictenes — Voice Session (Stitch: Voice Session · SSA-28 & SSA-60).
  * Centered breathing orb with >=60% open breathing space, tabular MM:SS timer,
  * live ElevenLabs Conversational AI voice audio via `POST /api/sesiones`,
- * ephemeral non-persisted live captions, and calm warm-amber (strictly non-red) notices.
+ * live captions (ephemeral in browser memory and never stored in MySQL; ElevenLabs retains
+ * audio/transcripts for up to 30 days, deletable anytime), and calm warm-amber (strictly non-red) notices.
  */
 @Component({
   selector: 'app-session-page',
@@ -106,9 +107,9 @@ export interface SessionErrorBanner {
           >
             <div class="text-label-sm text-secondary mb-1">
               @if (liveCaption(); as caption) {
-                {{ caption.speaker === 'agent' ? 'Epictenes' : 'You' }} · Live captions · not stored
+                {{ caption.speaker === 'agent' ? 'Epictenes' : 'You' }} · Live captions · 30d ElevenLabs retention
               } @else {
-                Live captions · not stored
+                Live captions · 30d ElevenLabs retention
               }
             </div>
             @if (liveCaption(); as caption) {

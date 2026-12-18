@@ -159,8 +159,9 @@ const MIN_PASSWORD_LENGTH = 15;
                 class="mt-1 accent-primary"
               />
               <span>
-                I explicitly consent to processing my wellbeing reflections under GDPR Art. 9 (no
-                audio is stored).
+                I explicitly consent to processing my wellbeing reflections under GDPR Art. 9 (MySQL
+                stores only encrypted summaries; ElevenLabs retains session audio and transcripts
+                for up to 30 days, deletable anytime).
               </span>
             </label>
           </div>
