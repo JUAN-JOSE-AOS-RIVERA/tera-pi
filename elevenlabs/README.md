@@ -32,7 +32,7 @@ flowchart LR
 
 - **El `session_id` nunca lo decide el LLM.** En `tools.json`, ese parámetro sale de la variable dinámica `{{session_id}}` que el backend entrega al empezar. El modelo solo rellena el ánimo, la pauta, la respuesta o el motivo.
 - **El secreto de las tools vive en ElevenLabs como secreto del workspace.** En la configuración de las tools solo aparece su id. El valor es el mismo que `TOOLS_SHARED_SECRET` en el `.env` de la VPS.
-- **El webhook solo envía el resumen y el análisis** (`events: ["transcript"]` con `exclude_transcript: true`). Ni audio ni transcripción: minimización de datos.
+- **El webhook envía la transcripción solo para procesarla en memoria** (`events: ["transcript"]` con `exclude_transcript: false`). El backend la pasa únicamente por la puerta determinista de crisis ([ADR-003](../docs/adr/ADR-003-custom-llm.md), SSA-63) y la descarta al instante sin guardarla en MySQL ([ADR-002](../docs/adr/ADR-002-base-de-datos-y-modelo-de-datos.md)); nunca incluye audio.
 - **Ojo: las variables dinámicas las envía el navegador.** El `session_id` lo genera el backend, pero viaja por el cliente hasta ElevenLabs, así que alguien con acceso podría cambiarlo. Hoy lo protege que es un UUID imposible de adivinar. Cuando haya autenticación real, conviene que el backend compruebe que la sesión pertenece al usuario de la conversación.
 - **El agente es privado** (`enable_auth`): solo se puede abrir con una *signed URL* que genera el backend.
 - **Grabación de voz desactivada**, conversaciones guardadas 30 días en ElevenLabs para poder revisarlas durante el spike, y límites de 2 llamadas simultáneas y 20 al día para proteger los minutos del plan Starter.

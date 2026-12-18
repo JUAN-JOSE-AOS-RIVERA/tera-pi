@@ -196,9 +196,11 @@ def main() -> None:
     agent["platform_settings"]["workspace_overrides"] = {
         "webhooks": {
             "post_call_webhook_id": state["webhook_id"],
-            # Solo el resumen y el análisis: ni audio ni transcripción (minimización de datos).
+            # El webhook post-llamada recibe `transcript` estrictamente en memoria para la 4.ª capa
+            # determinista de la puerta de crisis (ADR-003, SSA-63); nunca se guarda en MySQL
+            # (ADR-002).
             "events": ["transcript"],
-            "exclude_transcript": True,
+            "exclude_transcript": False,
         }
     }
     if state.get("agent_id"):
