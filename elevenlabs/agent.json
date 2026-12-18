@@ -22,7 +22,8 @@
           "cosas_a_recordar": "Ninguno todavía.",
           "tendencia_animo": "Ninguno todavía.",
           "escalas_pendientes": "PHQ-9, GAD-7",
-          "riesgo_previo": "no"
+          "riesgo_previo": "no",
+          "professional_help": "no"
         }
       },
       "prompt": {

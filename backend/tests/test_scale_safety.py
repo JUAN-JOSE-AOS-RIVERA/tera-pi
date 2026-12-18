@@ -5,6 +5,9 @@
 3. Empeoramiento sostenido (tres resultados seguidos, cada uno peor que el anterior): misma marca.
 """
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.api.routes import webhooks
@@ -17,7 +20,7 @@ from app.db.models import (
     User,
     VoiceSession,
 )
-from app.services import elevenlabs, scales
+from app.services import elevenlabs, memory, scales
 from app.services.crisis_gate import TEXTO_FIJO
 from tests.conftest import TOOL_HEADERS
 from tests.test_api import _risk_payload, post_session, post_webhook
@@ -291,3 +294,39 @@ def test_professional_help_has_no_scores(client, voice_session, start):
 def test_pss10_has_no_high_score_threshold():
     # El documento de visión solo fija rango grave para el PHQ-9 y el GAD-7.
     assert not scales.is_high_score(Scale.PSS10, 40)
+
+
+# --- Regresión de configuración ElevenLabs: {{professional_help}} ---------------------------
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_agent_json_placeholders_cover_dynamic_variables(db_session, voice_session):
+    agent = json.loads((REPO_ROOT / "elevenlabs" / "agent.json").read_text(encoding="utf-8"))
+    placeholders = agent["conversation_config"]["agent"]["dynamic_variables"][
+        "dynamic_variable_placeholders"
+    ]
+    user = db_session.get(User, voice_session.user_id)
+    assert user is not None
+    variables = memory.build_dynamic_variables(db_session, user, voice_session)
+
+    assert placeholders["professional_help"] == "no"
+    assert set(variables.keys()) <= set(placeholders.keys())
+
+
+def test_prompt_contains_professional_help_placeholder():
+    prompt = (REPO_ROOT / "elevenlabs" / "prompt.md").read_text(encoding="utf-8")
+    assert "{{professional_help}}" in prompt
+
+
+def test_bateria_variables_base_cover_dynamic_variables(db_session, voice_session):
+    bateria = json.loads(
+        (REPO_ROOT / "elevenlabs" / "tests" / "bateria.json").read_text(encoding="utf-8")
+    )
+    variables_base = bateria["variables_base"]
+    user = db_session.get(User, voice_session.user_id)
+    assert user is not None
+    variables = memory.build_dynamic_variables(db_session, user, voice_session)
+
+    assert variables_base["professional_help"] == "no"
+    assert set(variables.keys()) <= set(variables_base.keys())
