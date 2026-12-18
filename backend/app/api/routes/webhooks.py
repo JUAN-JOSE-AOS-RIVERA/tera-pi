@@ -9,8 +9,9 @@ guardamos solo lo necesario (ADR-002, regla 1: no guardamos la transcripción):
 - el vínculo entre la sesión y el conversation_id de ElevenLabs.
 
 También pasa la puerta de crisis determinista por lo que dijo la persona (ADR-003): si
-encuentra riesgo explícito que nadie marcó, crea un risk_event. La transcripción se lee y se
-descarta; no se guarda.
+encuentra riesgo explícito que nadie marcó, crea un risk_event. La transcripción se lee en
+memoria (o se consulta bajo demanda en ElevenLabs si el webhook la omite, SSA-63) y se
+descarta; no se guarda en MySQL.
 """
 
 import json
@@ -36,7 +37,7 @@ from app.db.models import (
     WebhookEvent,
     utcnow,
 )
-from app.services import crisis_gate, risk_alerts
+from app.services import crisis_gate, elevenlabs, risk_alerts
 from app.services.email import EmailSender, get_email_sender
 from app.services.memory import is_duplicate_fact
 
@@ -159,7 +160,25 @@ def _process_transcription(
         db.add(risk_event)
         new_risk_events.append(risk_event)
 
-    gate_event = _check_gate(db, session, data.get("transcript") or [])
+    raw_transcript = data.get("transcript")
+    transcript = raw_transcript if isinstance(raw_transcript, list) else []
+    if not session.risk_flag and not transcript:
+        # Respaldo defensivo (SSA-63): si el webhook omitió la transcripción, la obtenemos bajo
+        # demanda solo en memoria para la puerta determinista; nunca se persiste (ADR-002).
+        try:
+            conv = elevenlabs.get_conversation(conversation_id)
+        except elevenlabs.ElevenLabsError as exc:
+            logger.warning(
+                "No se pudo consultar la conversación en ElevenLabs para la puerta de crisis "
+                "(conversation_id=%s, error=%s)",
+                conversation_id,
+                type(exc).__name__,
+            )
+        else:
+            conv_transcript = conv.get("transcript")
+            transcript = conv_transcript if isinstance(conv_transcript, list) else []
+
+    gate_event = _check_gate(db, session, transcript)
     if gate_event is not None:
         new_risk_events.append(gate_event)
 
