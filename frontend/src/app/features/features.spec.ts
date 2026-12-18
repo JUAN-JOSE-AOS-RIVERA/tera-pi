@@ -453,6 +453,9 @@ describe('Epictenes Stitch Screens & Real Session History (SSA-61)', () => {
     expect(el.textContent).toContain('Password');
     expect(el.textContent).toContain('Use at least 15 characters');
     expect(el.textContent?.toLowerCase()).not.toContain('passphrase');
+    expect(el.textContent).toContain('30 days');
+    expect(el.textContent).toContain('deletable anytime');
+    expect(el.textContent).not.toContain('no audio is stored');
 
     const form = el.querySelector('form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit'));

@@ -193,7 +193,10 @@ describe('Voice Session (/session) · SSA-60', () => {
       event_id: 1,
     });
     fixture.detectChanges();
-    expect(captionsPanel?.textContent).toContain('Epictenes · Live captions · not stored');
+    expect(captionsPanel?.textContent).toContain(
+      'Epictenes · Live captions · 30d ElevenLabs retention',
+    );
+    expect(captionsPanel?.textContent).not.toContain('not stored');
     expect(captionsPanel?.textContent).toContain('Hola Clara, me alegra escucharte hoy.');
     expect(JSON.stringify(localStorage)).not.toContain('me alegra escucharte');
     expect(JSON.stringify(sessionStorage)).not.toContain('me alegra escucharte');
